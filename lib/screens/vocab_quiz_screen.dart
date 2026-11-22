@@ -21,9 +21,23 @@ class VocabQuizScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (c.error.isNotEmpty) ...[
+                  Text(
+                    c.error.value,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  if (c.currentQuestion == null)
+                    TextButton(
+                      onPressed: () =>
+                          c.hasSelectedTopic ? c.loadQuiz() : c.loadTopics(),
+                      child: const Text('Thử lại'),
+                    ),
+                  const SizedBox(height: 16),
+                ],
                 if (!c.hasSelectedTopic) ...[
                   const StudyHeading(
-
                     title: 'Chọn một chủ đề.',
                     subtitle:
                         'Nhớ nghĩa, hiểu ngữ cảnh. Ôn lại từ vựng qua các câu hỏi ngắn.',
@@ -38,7 +52,9 @@ class VocabQuizScreen extends StatelessWidget {
                         color: ToeicColors.teal,
                       ),
                       title: const Text('Ôn tập tổng hợp'),
-                      subtitle: const Text('Kết hợp các chủ đề trong thư viện'),
+                      subtitle: const Text(
+                        'Kết hợp các chủ đề trong sổ từ của bạn',
+                      ),
                       trailing: const Icon(Icons.arrow_forward),
                       onTap: () => c.startQuizWithTopic(null),
                     ),
@@ -83,7 +99,9 @@ class VocabQuizScreen extends StatelessWidget {
                       ),
                       const Spacer(),
                       TextButton(
-                        onPressed: c.resetToTopicSelection,
+                        onPressed: c.submitting.value
+                            ? null
+                            : c.resetToTopicSelection,
                         child: const Text('Đổi chủ đề'),
                       ),
                     ],
@@ -129,7 +147,9 @@ class VocabQuizScreen extends StatelessWidget {
                                   color: ToeicColors.teal,
                                 )
                               : null,
-                          onTap: () => c.selectAnswer(label),
+                          onTap: c.submitting.value
+                              ? null
+                              : () => c.selectAnswer(label),
                         ),
                       ),
                     );
@@ -138,24 +158,34 @@ class VocabQuizScreen extends StatelessWidget {
                   Row(
                     children: [
                       OutlinedButton(
-                        onPressed: c.currentIndex > 0 ? c.prev : null,
+                        onPressed: c.currentIndex > 0 && !c.submitting.value
+                            ? c.prev
+                            : null,
                         child: const Text('Trước'),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: FilledButton(
-                          onPressed: () async {
-                            if (c.currentIndex < c.questions.length - 1) {
-                              c.next();
-                            } else {
-                              await c.finishAndSubmit();
-                              Get.to(
-                                () => VocabQuizResultsScreen(controller: c),
-                              );
-                            }
-                          },
+                          onPressed: c.submitting.value
+                              ? null
+                              : () async {
+                                  if (c.currentIndex < c.questions.length - 1) {
+                                    c.next();
+                                  } else {
+                                    final result = await c.finishAndSubmit();
+                                    if (result != null) {
+                                      Get.to(
+                                        () => VocabQuizResultsScreen(
+                                          controller: c,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
                           child: Text(
-                            c.currentIndex < c.questions.length - 1
+                            c.submitting.value
+                                ? 'Đang lưu kết quả…'
+                                : c.currentIndex < c.questions.length - 1
                                 ? 'Câu tiếp theo'
                                 : 'Xem kết quả',
                           ),

@@ -9,9 +9,14 @@ import 'package:audio_session/audio_session.dart';
 import '../core/api_client.dart';
 
 class VocabularyController extends GetxController {
-  final ApiClient _apiClient = ApiClient();
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  final FlutterTts _flutterTts = FlutterTts();
+  final ApiClient _apiClient;
+  final bool enableAudio;
+  VocabularyController({ApiClient? apiClient, this.enableAudio = true})
+    : _apiClient = apiClient ?? ApiClient();
+  AudioPlayer? _playerInstance;
+  FlutterTts? _ttsInstance;
+  AudioPlayer get _audioPlayer => _playerInstance ??= AudioPlayer();
+  FlutterTts get _flutterTts => _ttsInstance ??= FlutterTts();
 
   // Observable states
   final _isLoading = false.obs;
@@ -21,6 +26,13 @@ class VocabularyController extends GetxController {
   final _selectedCategory = 'all'.obs;
   final _isPlaying = false.obs;
   final _categoryLabels = <String, String>{}.obs;
+  final progress = <int, Map<String, dynamic>>{}.obs;
+  final savingIds = <int>{}.obs;
+  final learningError = ''.obs;
+  final libraryError = ''.obs;
+  final editing = false.obs;
+  final selectedScope = 'all'.obs;
+  final topics = <Map<String, dynamic>>[].obs;
 
   // Getters
   bool get isLoading => _isLoading.value;
@@ -35,16 +47,89 @@ class VocabularyController extends GetxController {
   // Filtered vocabularies based on selected category
   List<Map<String, dynamic>> get filteredVocabularies {
     if (_selectedCategory.value == 'all') {
-      return _vocabularies;
+      return _vocabularies.where(matchesScope).toList();
     }
-    return _groupedVocabularies[_selectedCategory.value] ?? [];
+    return (_groupedVocabularies[_selectedCategory.value] ?? [])
+        .where(matchesScope)
+        .toList();
+  }
+
+  int wordId(Map<String, dynamic> word) => int.parse('${word['vocab_id']}');
+  bool isSaved(Map<String, dynamic> word) =>
+      progress[wordId(word)]?['saved'] == true;
+  bool needsReview(Map<String, dynamic> word) =>
+      progress[wordId(word)]?['needs_review'] == true;
+  bool matchesScope(Map<String, dynamic> word) => switch (selectedScope.value) {
+    'saved' => isSaved(word),
+    'review' => needsReview(word),
+    _ => true,
+  };
+  List<Map<String, dynamic>> get categoryWords =>
+      _selectedCategory.value == 'all'
+      ? _vocabularies.toList()
+      : (_groupedVocabularies[_selectedCategory.value] ?? []);
+  int get learnedCount => categoryWords
+      .where((w) => progress[wordId(w)]?['learned_at'] != null)
+      .length;
+  int get knownCount => categoryWords
+      .where((w) => progress[wordId(w)]?['status'] == 'known')
+      .length;
+  int get reviewCount => categoryWords.where(needsReview).length;
+  int get savedCount => categoryWords.where(isSaved).length;
+  int? get selectedTopicId => selectedCategory.startsWith('topic_')
+      ? int.tryParse(selectedCategory.substring(6))
+      : null;
+
+  Map<String, dynamic> get studyOptions => {
+    'scope': selectedScope.value,
+    if (selectedTopicId != null) 'topic_id': selectedTopicId,
+    if (selectedCategory == 'others') 'unassigned': true,
+  };
+
+  String statusLabel(Map<String, dynamic> word) {
+    final p = progress[wordId(word)];
+    if (p?['needs_review'] == true) return 'Cần ôn';
+    if (p?['status'] == 'known') return 'Đã nhớ';
+    if (p?['learned_at'] != null) return 'Đang học';
+    return 'Chưa học';
+  }
+
+  Future<void> loadProgress() async {
+    try {
+      final rows = await _apiClient.get('/student/vocabulary/learning') as List;
+      progress.assignAll({
+        for (final raw in rows)
+          int.parse('${raw['vocab_id']}'): Map<String, dynamic>.from(raw),
+      });
+      learningError.value = '';
+    } catch (_) {
+      learningError.value = 'Chưa tải được sổ từ và tiến độ. Vui lòng thử lại.';
+    }
+  }
+
+  Future<void> toggleSaved(Map<String, dynamic> word) async {
+    final id = wordId(word);
+    if (savingIds.contains(id) || learningError.isNotEmpty) return;
+    savingIds.add(id);
+    try {
+      final row = await _apiClient.put('/student/vocabulary/$id/saved', {
+        'saved': !isSaved(word),
+      });
+      progress[id] = Map<String, dynamic>.from(row);
+    } catch (_) {
+      studyMessage('Chưa lưu được', 'Vui lòng kiểm tra kết nối rồi thử lại.');
+    } finally {
+      savingIds.remove(id);
+    }
   }
 
   @override
   void onInit() {
     super.onInit();
-    _initializeAudio();
-    _initializeTts();
+    if (enableAudio) {
+      _initializeAudio();
+      _initializeTts();
+    }
     loadVocabularies();
   }
 
@@ -56,124 +141,154 @@ class VocabularyController extends GetxController {
 
       // Set initial volume
       await _audioPlayer.setVolume(1.0);
-    } catch (e) { /* Audio is optional; continue with the available fallback. */ }
+    } catch (e) {
+      /* Audio is optional; continue with the available fallback. */
+    }
   }
 
   @override
   void onClose() {
-    _audioPlayer.dispose();
-    _flutterTts.stop();
+    _playerInstance?.dispose();
+    _ttsInstance?.stop();
     super.onClose();
   }
 
   void _initializeTts() async {
-    await _flutterTts.setLanguage('en-US');
-    await _flutterTts.setSpeechRate(0.6);
-    await _flutterTts.setVolume(1.0);
-    await _flutterTts.setPitch(1.0);
+    try {
+      await _flutterTts.setLanguage('en-US');
+      await _flutterTts.setSpeechRate(0.6);
+      await _flutterTts.setVolume(1.0);
+      await _flutterTts.setPitch(1.0);
+    } catch (_) {
+      // Initialization is optional; retry when pronunciation is requested.
+    }
   }
 
   Future<void> loadVocabularies() async {
+    _isLoading.value = true;
+    libraryError.value = '';
     try {
-      _isLoading.value = true;
-      final response = await _apiClient.get('/student/vocabulary');
-
-      if (response is Map) {
-        // New format with success field
-        if (response['success'] == true) {
-          // Load flat array
-          if (response['data'] is List) {
-            _vocabularies.assignAll(
-              response['data'].cast<Map<String, dynamic>>(),
-            );
-          }
-
-          // Load grouped data
-          if (response['grouped'] is Map) {
-            final grouped = response['grouped'] as Map<String, dynamic>;
-            _groupedVocabularies.assignAll(
-              grouped.map(
-                (key, value) =>
-                    MapEntry(key, (value as List).cast<Map<String, dynamic>>()),
-              ),
-            );
-          }
-
-          // Load categories
-          if (response['categories'] is List) {
-            final cats = (response['categories'] as List).cast<String>();
-            _categories.assignAll(['all', ...cats]);
-          }
-        }
-        // Legacy format fallback
-        else if (response['data'] is List) {
-          _vocabularies.assignAll(
-            response['data'].cast<Map<String, dynamic>>(),
-          );
-          // Set default categories for legacy format
-          _categories.assignAll([
-            'all',
-            'business',
-            'travel',
-            'technology',
-            'daily_life',
-            'finance',
-            'health',
-          ]);
-        }
-      } else if (response is List) {
-        // Direct array response
-        _vocabularies.assignAll(response.cast<Map<String, dynamic>>());
-        _categories.assignAll(['all']);
-      }
-
-      // Enrich categories/labels using topics API
-      try {
-        final catsRes = await _apiClient.get(
-          '/student/vocabulary/categories/list',
-        );
-        if (catsRes is List) {
-          final List<Map<String, dynamic>> catRows = catsRes
-              .cast<Map<String, dynamic>>();
-          final Map<int, String> idToName = {
-            for (final r in catRows)
-              (r['topic_id'] as int): (r['topic_name'] as String),
-          };
-          String slug(String s) =>
-              s.toLowerCase().replaceAll(RegExp(r"\s+"), '_');
-
-          final Set<String> slugsInData = {};
-          final Set<String> topicSlugs = {
-            for (final name in idToName.values) slug(name),
-          };
-
-          _groupedVocabularies.clear();
-          bool hasOthers = false;
-
-          for (final v in _vocabularies) {
-            final name = idToName[v['topic_id']] ?? (v['category'] ?? 'Others');
-            final key = slug(name);
-            if (!idToName.containsKey(v['topic_id'])) hasOthers = true;
-            slugsInData.add(key);
-            _categoryLabels[key] = name;
-            final list = _groupedVocabularies[key] ?? <Map<String, dynamic>>[];
-            list.add({...v, 'category': key});
-            _groupedVocabularies[key] = list;
-          }
-
-          final List<String> finalCats = ['all', ...topicSlugs];
-          if (hasOthers) finalCats.add('others');
-          _categories.assignAll(finalCats);
-        }
-      } catch (_) {}
-    } catch (e) {
-      studyMessage(
-        'Error',
-        'Không thể tải từ vựng: $e',
-        snackPosition: SnackPosition.TOP,
+      final data = await Future.wait([
+        _apiClient.get('/student/vocabulary'),
+        _apiClient.get('/student/vocabulary/categories/list'),
+      ]);
+      final response = data[0];
+      final rows = response is Map
+          ? response['data'] as List
+          : response as List;
+      _vocabularies.assignAll(
+        rows.map((row) => Map<String, dynamic>.from(row)),
       );
+      topics.assignAll(
+        (data[1] as List).map((row) => Map<String, dynamic>.from(row)),
+      );
+      _categoryLabels.assignAll({
+        'all': 'Tất cả từ vựng',
+        'others': 'Chưa phân loại',
+      });
+      _groupedVocabularies.clear();
+      final topicIds = {
+        for (final topic in topics) int.parse('${topic['topic_id']}'),
+      };
+      for (final topic in topics) {
+        _categoryLabels['topic_${topic['topic_id']}'] =
+            '${topic['topic_name']}';
+      }
+      for (final word in _vocabularies) {
+        final topicId = int.tryParse('${word['topic_id']}');
+        final key = topicIds.contains(topicId) ? 'topic_$topicId' : 'others';
+        _groupedVocabularies.putIfAbsent(key, () => []).add(word);
+      }
+      _categories.assignAll([
+        'all',
+        ...topics.map((topic) => 'topic_${topic['topic_id']}'),
+        if (_groupedVocabularies.containsKey('others')) 'others',
+      ]);
+      if (!_categories.contains(selectedCategory)) {
+        _selectedCategory.value = 'all';
+      }
+      await loadProgress();
+    } catch (_) {
+      libraryError.value =
+          'Chưa tải được sổ từ. Vui lòng kiểm tra kết nối rồi thử lại.';
     } finally {
       _isLoading.value = false;
+    }
+  }
+
+  Future<String?> saveWord(Map<String, dynamic> data, {int? vocabId}) async {
+    if (editing.value) return 'Đang lưu thay đổi, vui lòng chờ.';
+    editing.value = true;
+    try {
+      if (vocabId == null) {
+        await _apiClient.post('/student/vocabulary', data);
+      } else {
+        await _apiClient.put('/student/vocabulary/$vocabId', data);
+      }
+      await loadVocabularies();
+      return null;
+    } on ApiException catch (e) {
+      return e.statusCode == 404
+          ? 'Từ hoặc chủ đề không còn tồn tại. Hãy tải lại sổ từ.'
+          : 'Chưa lưu được từ. Vui lòng kiểm tra kết nối rồi thử lại.';
+    } catch (_) {
+      return 'Chưa lưu được từ. Vui lòng thử lại.';
+    } finally {
+      editing.value = false;
+    }
+  }
+
+  Future<String?> deleteWord(Map<String, dynamic> word) async {
+    if (editing.value) return 'Đang lưu thay đổi, vui lòng chờ.';
+    editing.value = true;
+    try {
+      await _apiClient.delete('/student/vocabulary/${wordId(word)}');
+      await loadVocabularies();
+      return null;
+    } catch (_) {
+      return 'Chưa xóa được từ. Vui lòng tải lại rồi thử lại.';
+    } finally {
+      editing.value = false;
+    }
+  }
+
+  Future<String?> saveTopic(String name, {int? topicId}) async {
+    if (editing.value) return 'Đang lưu thay đổi, vui lòng chờ.';
+    editing.value = true;
+    try {
+      if (topicId == null) {
+        await _apiClient.post('/student/vocabulary/topics', {
+          'name': name.trim(),
+        });
+      } else {
+        await _apiClient.put('/student/vocabulary/topics/$topicId', {
+          'name': name.trim(),
+        });
+      }
+      await loadVocabularies();
+      return null;
+    } on ApiException catch (e) {
+      return e.statusCode == 409
+          ? 'Bạn đã có chủ đề với tên này.'
+          : 'Chưa lưu được chủ đề. Vui lòng thử lại.';
+    } catch (_) {
+      return 'Chưa lưu được chủ đề. Vui lòng thử lại.';
+    } finally {
+      editing.value = false;
+    }
+  }
+
+  Future<String?> deleteTopic(int topicId) async {
+    if (editing.value) return 'Đang lưu thay đổi, vui lòng chờ.';
+    editing.value = true;
+    try {
+      await _apiClient.delete('/student/vocabulary/topics/$topicId');
+      await loadVocabularies();
+      return null;
+    } catch (_) {
+      return 'Chưa xóa được chủ đề. Vui lòng thử lại.';
+    } finally {
+      editing.value = false;
     }
   }
 
@@ -208,6 +323,8 @@ class VocabularyController extends GetxController {
   }
 
   Future<void> playPronunciation(String word) async {
+    word = word.trim();
+    if (word.isEmpty) return;
     if (_isPlaying.value) {
       return;
     }
@@ -223,8 +340,13 @@ class VocabularyController extends GetxController {
         // Try to get pronunciation from dictionary API
         final audioUrl = await _getAudioFromDictionaryAPI(word);
         if (audioUrl != null) {
-          await _playAudioFromUrl(audioUrl);
-          return;
+          try {
+            await _playAudioFromUrl(audioUrl);
+            return;
+          } catch (_) {
+            await _audioPlayer.stop();
+            // An audio URL can exist but be unavailable. Still try device TTS.
+          }
         } else {}
       } else {}
 
@@ -251,7 +373,7 @@ class VocabularyController extends GetxController {
       dio.options.receiveTimeout = const Duration(seconds: 10);
 
       final response = await dio.get(
-        'https://api.dictionaryapi.dev/api/v2/entries/en/$word',
+        'https://api.dictionaryapi.dev/api/v2/entries/en/${Uri.encodeComponent(word)}',
       );
 
       if (response.statusCode == 200 && response.data is List) {
@@ -267,7 +389,9 @@ class VocabularyController extends GetxController {
           }
         }
       } else {}
-    } catch (e) { /* Audio is optional; continue with the available fallback. */ }
+    } catch (e) {
+      /* Audio is optional; continue with the available fallback. */
+    }
     return null;
   }
 
@@ -277,24 +401,15 @@ class VocabularyController extends GetxController {
       await _audioPlayer.stop();
 
       // Set the URL and wait for it to be ready
-      final duration = await _audioPlayer.setUrl(audioUrl);
-
-      if (duration == null) {
-        throw Exception('Failed to load audio file from URL');
-      }
+      await _audioPlayer.setUrl(audioUrl).timeout(const Duration(seconds: 10));
 
       // Set volume to maximum
       await _audioPlayer.setVolume(1.0);
 
       // Play the audio
-      await _audioPlayer.play();
-
-      // Wait for audio to finish or timeout after 10 seconds
-      await _audioPlayer.playerStateStream
-          .timeout(const Duration(seconds: 10))
-          .firstWhere(
-            (state) => state.processingState == ProcessingState.completed,
-          );
+      // just_audio's play future completes at the end of playback. Bound the
+      // actual playback, rather than waiting again after that future finishes.
+      await _audioPlayer.play().timeout(const Duration(seconds: 10));
     } catch (e) {
       throw Exception('Audio playback failed: $e');
     }
@@ -315,4 +430,3 @@ class VocabularyController extends GetxController {
     }
   }
 }
-

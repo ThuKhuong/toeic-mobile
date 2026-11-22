@@ -120,7 +120,7 @@ class _TestHistoryScreenState extends State<TestHistoryScreen> {
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Card(
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(8),
                         onTap: done
                             ? () => view(a)
                             : () async {
@@ -157,6 +157,13 @@ class _TestHistoryScreenState extends State<TestHistoryScreen> {
                                   color: ToeicColors.muted,
                                 ),
                               ),
+                              if (done &&
+                                  a['toeic_estimated_total'] != null) ...[
+                                const SizedBox(height: 12),
+                                StudyTag(
+                                  'TOEIC ước tính: ${a['toeic_estimated_total']}/990',
+                                ),
+                              ],
                               if (done) ...[
                                 const Divider(height: 28),
                                 Row(

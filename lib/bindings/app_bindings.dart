@@ -10,7 +10,9 @@ class InitialBinding extends Bindings {
   @override
   void dependencies() {
     // Core controllers - put permanently
-    Get.put<AuthController>(AuthController(), permanent: true);
+    if (!Get.isRegistered<AuthController>()) {
+      Get.put<AuthController>(AuthController(), permanent: true);
+    }
   }
 }
 

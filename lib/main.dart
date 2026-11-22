@@ -1,4 +1,6 @@
 import 'ui/study_message.dart';
+import 'dart:async';
+import 'services/learning_event_queue.dart';
 import 'screens/vocab_quiz_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -25,6 +27,7 @@ void main() async {
   // Kiểm tra token và tự động đăng nhập trước khi khởi động app
   final authController = Get.put(AuthController(), permanent: true);
   final isLoggedIn = await authController.verifyTokenAndAutoLogin();
+  unawaited(LearningEventQueue.instance.flush());
 
   runApp(ToeicApp(initialRoute: isLoggedIn ? '/home' : '/login'));
 }

@@ -3,6 +3,9 @@ import 'package:get/get.dart';
 import '../controllers/vocabulary_controller.dart';
 import '../ui/toeic_theme.dart';
 import '../ui/toeic_widgets.dart';
+import 'vocabulary_study_screen.dart';
+import 'vocabulary_word_editor_screen.dart';
+import 'vocabulary_topic_screen.dart';
 
 class VocabularyScreen extends StatefulWidget {
   const VocabularyScreen({super.key});
@@ -13,9 +16,41 @@ class VocabularyScreen extends StatefulWidget {
 class _VocabularyScreenState extends State<VocabularyScreen> {
   final c = Get.find<VocabularyController>();
   String query = '';
+  void editWord([Map<String, dynamic>? word]) =>
+      Get.to(() => VocabularyWordEditorScreen(controller: c, word: word));
+
+  Future<void> deleteWord(Map<String, dynamic> word) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Xóa “${word['word']}”?'),
+        content: const Text(
+          'Từ và tiến độ học của từ này sẽ được xóa khỏi sổ cá nhân.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Xóa từ'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final message = await c.deleteWord(word);
+    if (mounted && message != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Từ vựng TOEIC')),
+  Widget build(BuildContext context) => StudyScaffold(
+    appBar: AppBar(title: const Text('Sổ từ của tôi')),
     bottomNavigationBar: const StudyNavigation(selected: 2),
     body: Obx(
       () => RefreshIndicator(
@@ -27,16 +62,136 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const StudyHeading(
-
-                  title: 'Tích lũy từng từ.',
+                  title: 'Từ vựng của bạn',
                   subtitle:
-                      'Từ vựng theo ngữ cảnh công việc và giao tiếp thường gặp trong TOEIC.',
+                      'Thêm từ bạn muốn nhớ, sắp xếp theo chủ đề và ôn tập mỗi ngày.',
                 ),
                 const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: () => Get.toNamed('/vocab-quiz'),
-                  icon: const Icon(Icons.style_outlined),
-                  label: const Text('Ôn tập bằng quiz'),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: c.editing.value ? null : () => editWord(),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Thêm từ'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          Get.to(() => VocabularyTopicScreen(controller: c)),
+                      icon: const Icon(Icons.folder_outlined),
+                      label: const Text('Chủ đề của tôi'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (c.libraryError.isNotEmpty)
+                  Card(
+                    child: ListTile(
+                      title: Text(c.libraryError.value),
+                      trailing: TextButton(
+                        onPressed: c.refreshVocabularies,
+                        child: const Text('Thử lại'),
+                      ),
+                    ),
+                  ),
+                if (c.learningError.isNotEmpty)
+                  Card(
+                    child: ListTile(
+                      title: Text(c.learningError.value),
+                      trailing: TextButton(
+                        onPressed: c.loadProgress,
+                        child: const Text('Thử lại'),
+                      ),
+                    ),
+                  )
+                else
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            c.getCategoryDisplayName(c.selectedCategory),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Đã học ${c.learnedCount}/${c.categoryWords.length} từ · Đã nhớ ${c.knownCount} từ',
+                          ),
+                          const SizedBox(height: 10),
+                          LinearProgressIndicator(
+                            value: c.categoryWords.isEmpty
+                                ? 0
+                                : c.learnedCount / c.categoryWords.length,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            '${c.savedCount} từ đã đánh dấu · ${c.reviewCount} từ cần ôn',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final item in const [
+                      ('all', 'Tất cả'),
+                      ('saved', 'Đánh dấu'),
+                      ('review', 'Cần ôn'),
+                    ])
+                      ChoiceChip(
+                        label: Text(item.$2),
+                        selected: c.selectedScope.value == item.$1,
+                        onSelected: c.learningError.isNotEmpty
+                            ? null
+                            : (_) => c.selectedScope.value = item.$1,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    FilledButton.icon(
+                      onPressed:
+                          c.isLoading ||
+                              c.learningError.isNotEmpty ||
+                              c.filteredVocabularies.isEmpty
+                          ? null
+                          : () async {
+                              await Get.to(
+                                () => VocabularyStudyScreen(
+                                  options: c.studyOptions,
+                                ),
+                              );
+                              await c.loadProgress();
+                            },
+                      icon: const Icon(Icons.style_outlined),
+                      label: const Text('Học flashcard'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed:
+                          c.isLoading ||
+                              c.learningError.isNotEmpty ||
+                              c.filteredVocabularies.isEmpty
+                          ? null
+                          : () async {
+                              await Get.toNamed(
+                                '/vocab-quiz',
+                                arguments: c.studyOptions,
+                              );
+                              await c.loadProgress();
+                            },
+                      icon: const Icon(Icons.quiz_outlined),
+                      label: const Text('Làm quiz'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 20),
                 TextField(
@@ -71,9 +226,15 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 else if (words.isEmpty)
                   StudyEmpty(
                     title: 'Chưa tìm thấy từ',
-                    message: 'Thử từ khóa khác hoặc tải lại thư viện.',
+                    message: c.selectedScope.value == 'saved'
+                        ? 'Đánh dấu các từ bạn muốn ưu tiên học trong sổ cá nhân.'
+                        : c.selectedScope.value == 'review'
+                        ? 'Các từ chọn “Cần ôn” và từ trả lời sai trong quiz sẽ xuất hiện ở đây.'
+                        : 'Bấm “Thêm từ” để nhập từ tiếng Anh và nghĩa bạn muốn học.',
                     icon: Icons.menu_book_outlined,
-                    onRetry: c.refreshVocabularies,
+                    onRetry: c.libraryError.isNotEmpty
+                        ? c.refreshVocabularies
+                        : null,
                   )
                 else
                   ...words.map(
@@ -95,6 +256,21 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                                       ).textTheme.headlineSmall,
                                     ),
                                   ),
+                                  IconButton(
+                                    tooltip: c.isSaved(w)
+                                        ? 'Bỏ đánh dấu'
+                                        : 'Đánh dấu từ',
+                                    onPressed:
+                                        c.savingIds.contains(c.wordId(w)) ||
+                                            c.learningError.isNotEmpty
+                                        ? null
+                                        : () => c.toggleSaved(w),
+                                    icon: Icon(
+                                      c.isSaved(w)
+                                          ? Icons.bookmark
+                                          : Icons.bookmark_border,
+                                    ),
+                                  ),
                                   IconButton.filledTonal(
                                     tooltip: 'Nghe phát âm',
                                     onPressed: c.isPlaying
@@ -103,6 +279,23 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                                             '${w['word']}',
                                           ),
                                     icon: const Icon(Icons.volume_up_outlined),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    tooltip: 'Tùy chọn từ',
+                                    enabled: !c.editing.value,
+                                    onSelected: (action) => action == 'edit'
+                                        ? editWord(w)
+                                        : deleteWord(w),
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Sửa từ'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Xóa từ'),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -114,6 +307,10 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                                   ),
                                 ),
                               const SizedBox(height: 12),
+                              if (c.learningError.isEmpty) ...[
+                                StudyTag(c.statusLabel(w)),
+                                const SizedBox(height: 8),
+                              ],
                               if (w['part_of_speech'] != null)
                                 StudyTag('${w['part_of_speech']}'),
                               const SizedBox(height: 8),

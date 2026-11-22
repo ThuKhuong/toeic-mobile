@@ -17,7 +17,7 @@ class HomeScreen extends StatelessWidget {
         ? Get.find<HomeController>()
         : Get.put(HomeController());
     final user = Get.find<AuthController>();
-    return Scaffold(
+    return StudyScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: const StudyBrand(),
@@ -89,29 +89,32 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 30),
                 _section(context, 'Luyện theo kỹ năng', '7 phần thi'),
                 const SizedBox(height: 14),
-                _skill(
-                  context,
-                  title: 'Listening',
-                  subtitle: 'Nghe hiểu trong ngữ cảnh',
-                  icon: Icons.headphones_rounded,
-                  color: ToeicColors.teal,
-                  background: ToeicColors.mint,
-                  parts: const [1, 2, 3, 4],
-                ),
-                const SizedBox(height: 12),
-                _skill(
-                  context,
-                  title: 'Reading',
-                  subtitle: 'Đọc hiểu & ngữ pháp',
-                  icon: Icons.auto_stories_outlined,
-                  color: ToeicColors.blue,
-                  background: ToeicColors.ice,
-                  parts: const [5, 6, 7],
+                StudyAdaptiveGrid(
+                  children: [
+                    _skill(
+                      context,
+                      title: 'Listening',
+                      subtitle: 'Nghe hiểu trong ngữ cảnh',
+                      icon: Icons.headphones_rounded,
+                      color: ToeicColors.teal,
+                      background: ToeicColors.mint,
+                      parts: const [1, 2, 3, 4],
+                    ),
+                    _skill(
+                      context,
+                      title: 'Reading',
+                      subtitle: 'Đọc hiểu & ngữ pháp',
+                      icon: Icons.auto_stories_outlined,
+                      color: ToeicColors.blue,
+                      background: ToeicColors.ice,
+                      parts: const [5, 6, 7],
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 26),
                 Card(
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(8),
                     onTap: () => Get.toNamed('/vocab-quiz'),
                     child: Padding(
                       padding: const EdgeInsets.all(18),
@@ -121,7 +124,7 @@ class HomeScreen extends StatelessWidget {
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: ToeicColors.peach,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Icon(
                               Icons.style_outlined,
@@ -213,7 +216,11 @@ class HomeScreen extends StatelessWidget {
                                 subtitle: Text(
                                   '${studyDate(a['end_time'])} · ${a['total_correct']}/${a['total_questions']} câu đúng',
                                 ),
-                                trailing: StudyTag('${studyInt(a['score'])}%'),
+                                trailing: StudyTag(
+                                  a['toeic_estimated_total'] != null
+                                      ? "Ước tính ${a['toeic_estimated_total']}/990"
+                                      : '${studyInt(a['score'])}%',
+                                ),
                                 onTap: () async {
                                   try {
                                     final result = await ApiClient().get(
@@ -255,10 +262,10 @@ class HomeScreen extends StatelessWidget {
       Text(
         label,
         style: const TextStyle(
-          fontSize: 10,
-          letterSpacing: 1.4,
+          fontSize: 12,
+          letterSpacing: 0,
           color: ToeicColors.muted,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w400,
         ),
       ),
     ],
@@ -282,7 +289,7 @@ class HomeScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: background,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Icon(icon, color: color),
               ),
@@ -333,4 +340,3 @@ class HomeScreen extends StatelessWidget {
     ),
   );
 }
-

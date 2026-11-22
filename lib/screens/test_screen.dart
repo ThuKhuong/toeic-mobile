@@ -1,3 +1,5 @@
+import '../ui/study_network_image.dart';
+import '../core/api_config.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -22,14 +24,15 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     c = Get.isRegistered<TestController>()
         ? Get.find<TestController>()
         : Get.put(TestController());
-    if (widget.attemptId != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        while (c.isLoading && mounted) {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        }
-        if (mounted) await c.resumeAttempt(widget.attemptId!);
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final attemptId = widget.attemptId ?? c.resumableAttemptId;
+      if (attemptId == null || c.isTestActive) return;
+      while (c.isLoading && mounted && !c.isClosed) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (mounted && !c.isClosed) await c.resumeAttempt(attemptId);
+    });
   }
 
   @override
@@ -49,14 +52,14 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   }
 
   String _media(dynamic value) {
-    final path = value?.toString() ?? '';
-    if (path.startsWith('http') || path.startsWith('data:')) return path;
-    const configured = String.fromEnvironment('API_BASE_URL');
-    final base = configured.isNotEmpty
-        ? configured
-        : GetStorage().read('api_base_url')?.toString() ??
-              'http://10.0.2.2:3000/api';
-    return '${base.replaceFirst(RegExp(r'/api/?$'), '')}${path.startsWith('/') ? '' : '/'}$path';
+    final path = value?.toString().trim() ?? '';
+    if (path.isEmpty) return '';
+    return resolveMediaUrl(
+      path,
+      apiBaseUrl: resolveApiBaseUrl(
+        storedBaseUrl: GetStorage().read('api_base_url'),
+      ),
+    );
   }
 
   Future<bool> _confirmExit() async {
@@ -90,7 +93,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, result) async {
         if (!didPop && await _confirmExit()) c.resetTest();
       },
-      child: Scaffold(
+      child: StudyScaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
           leading: c.isTestActive
@@ -145,7 +148,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const StudyHeading(
-              title: 'Luyện đúng phần.\nVững từng kỹ năng.',
+              title: 'Chọn bài luyện tập',
               subtitle: 'Chọn một Part để tập trung hoặc làm đề tổng hợp.',
             ),
             const SizedBox(height: 22),
@@ -183,78 +186,86 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 message: 'Thử chọn Part khác hoặc quay lại khi có đề mới.',
                 onRetry: () => c.loadTests(part: c.selectedPart),
               ),
-            ...c.tests.map(
-              (test) => Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            StudyTag(
-                              test['test_type'] == 'full_test'
-                                  ? 'ĐỀ TỔNG HỢP'
-                                  : 'LUYỆN TẬP',
-                            ),
-                            for (final part in (test['parts'] as List? ?? []))
-                              StudyTag(
-                                'P$part',
-                                color: ToeicColors.muted,
-                                background: ToeicColors.background,
+            StudyAdaptiveGrid(
+              children: c.tests
+                  .map(
+                    (test) => Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  StudyTag(
+                                    test['test_type'] == 'full_test'
+                                        ? 'ĐỀ TỔNG HỢP'
+                                        : 'LUYỆN TẬP',
+                                  ),
+                                  for (final part
+                                      in (test['parts'] as List? ?? []))
+                                    StudyTag(
+                                      'P$part',
+                                      color: ToeicColors.muted,
+                                      background: ToeicColors.background,
+                                    ),
+                                ],
                               ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          test['test_name']?.toString() ?? 'Đề TOEIC',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        if ((test['description']?.toString() ?? '')
-                            .isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            test['description'].toString(),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: ToeicColors.muted),
+                              const SizedBox(height: 14),
+                              Text(
+                                test['test_name']?.toString() ?? 'Đề TOEIC',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              if ((test['description']?.toString() ?? '')
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  test['description'].toString(),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: ToeicColors.muted,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 18),
+                              Wrap(
+                                spacing: 18,
+                                runSpacing: 8,
+                                children: [
+                                  _meta(
+                                    Icons.quiz_outlined,
+                                    '${test['total_questions'] ?? 0} câu hỏi',
+                                  ),
+                                  _meta(
+                                    Icons.schedule,
+                                    '${test['time_limit'] ?? 60} phút',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed:
+                                      studyInt(test['total_questions']) == 0
+                                      ? null
+                                      : () => c.startTest(test),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: const Text('Bắt đầu làm bài'),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                        const SizedBox(height: 18),
-                        Wrap(
-                          spacing: 18,
-                          runSpacing: 8,
-                          children: [
-                            _meta(
-                              Icons.quiz_outlined,
-                              '${test['total_questions'] ?? 0} câu hỏi',
-                            ),
-                            _meta(
-                              Icons.schedule,
-                              '${test['time_limit'] ?? 60} phút',
-                            ),
-                          ],
                         ),
-                        const SizedBox(height: 18),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: studyInt(test['total_questions']) == 0
-                                ? null
-                                : () => c.startTest(test),
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            label: const Text('Bắt đầu làm bài'),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
+                  )
+                  .toList(),
             ),
           ],
         ),
@@ -289,14 +300,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         message: 'Hãy quay lại danh sách đề.',
       );
     }
-    final part = studyInt(q['part_number']);
     final audio = q['material_audio'] ?? q['audio_url'];
-    final selected = c.selectedAnswers[c.currentQuestionIndex];
-    final choices = q['choices'] as List? ?? [];
-    final passages = q['passages'] as List? ?? [];
+    final indices = c.visibleQuestionIndices;
     return SingleChildScrollView(
-      key: ValueKey(c.currentQuestionIndex),
+      key: ValueKey(indices.first),
       child: StudyPage(
+        maxWidth: 860,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -309,7 +318,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
               children: [
                 Expanded(
                   child: Text(
-                    'Câu ${c.currentQuestionIndex + 1} / ${c.questions.length}',
+                    indices.length > 1
+                        ? 'Câu ${indices.first + 1}–${indices.last + 1} / ${c.questions.length}'
+                        : 'Câu ${c.currentQuestionIndex + 1} / ${c.questions.length}',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -339,6 +350,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
               c.syncMessage.value,
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            if (c.eventSyncMessage.value.isNotEmpty)
+              Text(
+                c.eventSyncMessage.value,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             const SizedBox(height: 22),
             if (audio != null && audio.toString().isNotEmpty) ...[
               Card(
@@ -402,134 +418,155 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 16),
             ],
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    StudyTag(
-                      'PART $part · ${part <= 4 ? 'LISTENING' : 'READING'}',
-                    ),
-                    const SizedBox(height: 18),
-                    if (part != 2 &&
-                        (q['image_url'] != null ||
-                            q['group_image_url'] != null))
-                      _image(q['image_url'] ?? q['group_image_url']),
-                    if (part != 2 && passages.isEmpty) ...[
-                      if (q['passage_image_url'] != null &&
-                          q['passage_image_url'] != q['image_url'])
-                        _image(q['passage_image_url']),
-                      if ((q['passage_content']?.toString() ?? '').isNotEmpty)
-                        _passage(q['passage_title'], q['passage_content']),
-                    ],
-                    for (final passage in part == 2 ? [] : passages) ...[
-                      if (passage['image_url'] != null)
-                        _image(passage['image_url']),
-                      _passage(passage['title'], passage['content']),
-                    ],
-                    Text(
-                      part == 2
-                          ? 'Nghe câu hỏi hoặc lời nói và chọn câu đáp lại phù hợp: A, B hoặc C.'
-                          : (q['question_text']?.toString() ?? '').isNotEmpty
-                          ? q['question_text'].toString()
-                          : 'Lắng nghe và chọn đáp án đúng.',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        height: 1.65,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 22),
-            const Text(
-              'CHỌN MỘT ĐÁP ÁN',
-              style: TextStyle(
-                fontSize: 10,
-                letterSpacing: 1.5,
-                color: ToeicColors.muted,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (final choice in choices)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Semantics(
-                  selected: selected == choice['choice_label'],
-                  button: true,
-                  child: Material(
-                    color: selected == choice['choice_label']
-                        ? ToeicColors.mint
-                        : Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: selected == choice['choice_label']
-                            ? ToeicColors.teal
-                            : ToeicColors.line,
-                        width: selected == choice['choice_label'] ? 1.5 : 1,
-                      ),
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: c.isSubmitting
-                          ? null
-                          : () => c.selectAnswer(
-                              choice['choice_label'].toString(),
-                            ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 17,
-                              backgroundColor:
-                                  selected == choice['choice_label']
-                                  ? ToeicColors.teal
-                                  : ToeicColors.background,
-                              child: Text(
-                                choice['choice_label'].toString(),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: selected == choice['choice_label']
-                                      ? Colors.white
-                                      : ToeicColors.ink,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                part <= 2
-                                    ? 'Đáp án ${choice['choice_label']}'
-                                    : choice['choice_text']?.toString() ?? '',
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ),
-                            if (selected == choice['choice_label'])
-                              const Icon(
-                                Icons.check_circle,
-                                size: 19,
-                                color: ToeicColors.teal,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            for (final index in indices)
+              ..._questionWidgets(
+                index,
+                showPassage:
+                    ![6, 7].contains(studyInt(q['part_number'])) ||
+                    index == indices.first,
               ),
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _questionWidgets(int index, {bool showPassage = true}) {
+    final q = c.questions[index];
+    final part = studyInt(q['part_number']);
+    final selected = c.selectedAnswers[index];
+    final choices = q['choices'] as List? ?? [];
+    final passages = q['passages'] as List? ?? [];
+    return [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Câu ${index + 1}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              StudyTag('PART $part · ${part <= 4 ? 'LISTENING' : 'READING'}'),
+              const SizedBox(height: 18),
+              if (part != 2 &&
+                  showPassage &&
+                  studyShowsQuestionImage(q) &&
+                  (q['image_url'] != null || q['group_image_url'] != null))
+                _image(q['image_url'] ?? q['group_image_url']),
+              if (part != 2 && showPassage && passages.isEmpty) ...[
+                if (q['passage_image_url'] != null &&
+                    studyShowsQuestionImage(q) &&
+                    q['passage_image_url'] != q['image_url'])
+                  _image(q['passage_image_url']),
+                if ((q['passage_content']?.toString() ?? '').isNotEmpty)
+                  _passage(q['passage_title'], q['passage_content']),
+              ],
+              for (final passage
+                  in part == 2 || !showPassage ? [] : passages) ...[
+                if (studyShowsQuestionImage(q) && passage['image_url'] != null)
+                  _image(passage['image_url']),
+                _passage(passage['title'], passage['content']),
+              ],
+              Text(
+                part == 2
+                    ? 'Nghe câu hỏi hoặc lời nói và chọn câu đáp lại phù hợp: A, B hoặc C.'
+                    : (q['question_text']?.toString() ?? '').isNotEmpty
+                    ? q['question_text'].toString()
+                    : 'Lắng nghe và chọn đáp án đúng.',
+                style: const TextStyle(
+                  fontSize: 18,
+                  height: 1.65,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 22),
+      const Text(
+        'CHỌN MỘT ĐÁP ÁN',
+        style: TextStyle(
+          fontSize: 10,
+          letterSpacing: 1.5,
+          color: ToeicColors.muted,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 12),
+      for (final choice in choices)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Semantics(
+            selected: selected == choice['choice_label'],
+            button: true,
+            child: Material(
+              color: selected == choice['choice_label']
+                  ? ToeicColors.mint
+                  : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: selected == choice['choice_label']
+                      ? ToeicColors.teal
+                      : ToeicColors.line,
+                  width: selected == choice['choice_label'] ? 1.5 : 1,
+                ),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: c.isSubmitting
+                    ? null
+                    : () => c.selectAnswerAt(
+                        index,
+                        choice['choice_label'].toString(),
+                      ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 17,
+                        backgroundColor: selected == choice['choice_label']
+                            ? ToeicColors.teal
+                            : ToeicColors.background,
+                        child: Text(
+                          choice['choice_label'].toString(),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: selected == choice['choice_label']
+                                ? Colors.white
+                                : ToeicColors.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          part <= 2
+                              ? 'Đáp án ${choice['choice_label']}'
+                              : choice['choice_text']?.toString() ?? '',
+                          style: const TextStyle(fontSize: 16, height: 1.5),
+                        ),
+                      ),
+                      if (selected == choice['choice_label'])
+                        const Icon(
+                          Icons.check_circle,
+                          size: 19,
+                          color: ToeicColors.teal,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      const SizedBox(height: 20),
+    ];
   }
 
   Widget _passage(dynamic title, dynamic content) => Container(
@@ -558,13 +595,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     padding: const EdgeInsets.only(bottom: 18),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Image.network(
-        _media(path),
-        width: double.infinity,
-        fit: BoxFit.contain,
-        errorBuilder: (_, error, stack) =>
-            const Text('Chưa tải được ảnh. Kiểm tra kết nối mạng.'),
-      ),
+      child: StudyNetworkImage(url: _media(path)),
     ),
   );
   void _questionSheet() => showModalBottomSheet(
@@ -635,17 +666,21 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         children: [
           IconButton.outlined(
             tooltip: 'Câu trước',
-            onPressed: c.currentQuestionIndex == 0 || c.isSubmitting
+            onPressed: c.visibleQuestionIndices.first == 0 || c.isSubmitting
                 ? null
                 : c.previousQuestion,
             icon: const Icon(Icons.arrow_back),
           ),
           const SizedBox(width: 12),
-          if (c.currentQuestionIndex < c.questions.length - 1) ...[
+          if (c.visibleQuestionIndices.last < c.questions.length - 1) ...[
             Expanded(
               child: FilledButton(
                 onPressed: c.isSubmitting ? null : c.nextQuestion,
-                child: const Text('Câu tiếp theo'),
+                child: Text(
+                  c.visibleQuestionIndices.length > 1
+                      ? 'Nhóm tiếp theo'
+                      : 'Câu tiếp theo',
+                ),
               ),
             ),
             const SizedBox(width: 8),

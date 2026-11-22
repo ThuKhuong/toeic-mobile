@@ -20,6 +20,15 @@ class AttemptApi implements ApiClient {
   final paths = <String>[];
   @override
   Future<dynamic> post(String path, Map<String, dynamic> data) async {
+    if (path == '/learning-events/batch') {
+      return {
+        'results': (data['events'] as List)
+            .map(
+              (event) => {'event_id': event['event_id'], 'status': 'accepted'},
+            )
+            .toList(),
+      };
+    }
     starts++;
     throw StateError('Resume must not start a new attempt');
   }

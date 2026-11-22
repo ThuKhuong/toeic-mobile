@@ -1,25 +1,68 @@
 import '../ui/study_message.dart';
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:just_audio/just_audio.dart';
 import '../core/api_client.dart';
 import 'package:get_storage/get_storage.dart';
 import '../screens/attempt_results_screen.dart';
-import 'package:flutter/foundation.dart';
-import 'dart:io' show Platform;
+import '../core/api_config.dart';
+import '../services/learning_event_queue.dart';
 
 class TestController extends GetxController {
   final ApiClient _apiClient;
   final GetStorage _storage;
   final AudioPlayer _audioPlayer;
+  late final LearningEventQueue _events;
+  late final bool _ownsEvents;
+  final eventSyncMessage = ''.obs;
+  int _progressRevision = 0;
+  late final int? _contextUserId;
+  late final String _contextRealm;
+  bool get _sameContext =>
+      _storedUserId == _contextUserId &&
+      resolveApiBaseUrl(storedBaseUrl: _storage.read('api_base_url')) ==
+          _contextRealm;
+  void _eventStatus(String value) {
+    if (!isClosed) eventSyncMessage.value = value;
+  }
+
   TestController({
     ApiClient? apiClient,
     GetStorage? storage,
     AudioPlayer? audioPlayer,
+    LearningEventQueue? learningEvents,
   }) : _apiClient = apiClient ?? ApiClient(),
        _storage = storage ?? GetStorage(),
-       _audioPlayer = audioPlayer ?? AudioPlayer();
+       _audioPlayer = audioPlayer ?? AudioPlayer() {
+    _contextUserId = _storedUserId;
+    _contextRealm = resolveApiBaseUrl(
+      storedBaseUrl: _storage.read('api_base_url'),
+    );
+    _ownsEvents =
+        learningEvents == null && (apiClient != null || storage != null);
+    _events =
+        learningEvents ??
+        (_ownsEvents
+            ? LearningEventQueue.forApp(api: _apiClient, storage: _storage)
+            : LearningEventQueue.instance);
+    _events.addListener(_eventStatus);
+    unawaited(_events.flush());
+  }
+
+  void _event(String type, {Map<String, dynamic> payload = const {}}) {
+    final q = currentQuestion;
+    if (!_sameContext || _attemptId.value == null || q == null) return;
+    unawaited(
+      _events.enqueue(
+        type,
+        attemptId: _attemptId.value,
+        questionId: int.tryParse('${q['question_id']}'),
+        questionVersion: q['question_version']?.toString(),
+        payload: payload,
+      ),
+    );
+  }
 
   // Observable states
   final _isLoading = false.obs;
@@ -31,20 +74,73 @@ class TestController extends GetxController {
   final _selectedAnswers = <int, String>{}.obs;
   final _attemptId = Rxn<int>();
   Timer? _timer;
+  int _audioRequest = 0;
+  bool _audioEventRecorded = false;
+  StreamSubscription<Duration?>? _durationSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<PlayerState>? _playerSubscription;
   Future<void> _saveQueue = Future.value();
   int _saveVersion = 0;
   final syncMessage = ''.obs;
   bool _paused = false;
   DateTime? _deadline;
   DateTime? _lastTick;
-  String get _draftKey => 'attempt_progress_${_attemptId.value}';
+  static String scopedStorageKey(
+    String kind,
+    int userId,
+    String apiBaseUrl, {
+    int? attemptId,
+  }) =>
+      '${kind}_v2_${base64Url.encode(utf8.encode(apiBaseUrl))}_$userId${attemptId == null ? '' : '_$attemptId'}';
+  int? get _storedUserId {
+    final user = _storage.read('user');
+    return user is Map ? int.tryParse('${user['user_id']}') : null;
+  }
+
+  String get _draftKey => _contextUserId == null
+      ? 'attempt_progress_${_attemptId.value}'
+      : scopedStorageKey(
+          'attempt_progress',
+          _contextUserId,
+          _contextRealm,
+          attemptId: _attemptId.value,
+        );
+  String? get _activeAttemptKey {
+    return _contextUserId != null
+        ? scopedStorageKey('active_attempt', _contextUserId, _contextRealm)
+        : null;
+  }
+
+  int? get resumableAttemptId {
+    if (!_sameContext) return null;
+    final key = _activeAttemptKey;
+    return key == null ? null : int.tryParse('${_storage.read(key)}');
+  }
+
+  Future<void> _rememberAttempt(int id) async {
+    final key = _activeAttemptKey;
+    if (key != null) await _storage.write(key, id);
+  }
+
+  Future<void> _forgetAttempt() async {
+    final key = _activeAttemptKey;
+    if (key != null && resumableAttemptId == _attemptId.value) {
+      await _storage.remove(key);
+    }
+  }
 
   Future<bool> saveProgress() async {
+    if (!_sameContext) {
+      syncMessage.value =
+          'Tài khoản hoặc máy chủ đã đổi; bản nháp cũ được giữ lại.';
+      return false;
+    }
     if (!isTestActive || _attemptId.value == null || _submissionCompleted) {
       return true;
     }
     _recordQuestionTime();
     final data = <String, dynamic>{
+      'progress_revision': ++_progressRevision,
       'current_index': currentQuestionIndex,
       'elapsed_seconds': (_initialTimeSeconds.value - timeRemaining).clamp(
         0,
@@ -64,10 +160,12 @@ class TestController extends GetxController {
     final version = ++_saveVersion;
     syncMessage.value = 'Đang lưu tiến độ…';
     await _storage.write(key, data);
+    await _events.drainToDisk();
     bool saved = false;
     _saveQueue = _saveQueue.catchError((_) {}).then((_) async {
       // A newer full snapshot includes these edits; avoid a long offline queue.
       if (version != _saveVersion) return;
+      if (!_sameContext) return;
       try {
         await _apiClient.put('/tests/attempts/$id/progress', data);
         if (version == _saveVersion) await _storage.remove(key);
@@ -92,6 +190,7 @@ class TestController extends GetxController {
   }
 
   void continueActive() {
+    if (!_sameContext) return;
     if (!isTestActive || !_paused) return;
     _paused = false;
     _questionOpenedAt = DateTime.now();
@@ -99,6 +198,7 @@ class TestController extends GetxController {
   }
 
   Future<void> resumeAttempt(int id) async {
+    if (!_sameContext) return;
     if (isLoading || isSubmitting) return;
     _isLoading.value = true;
     try {
@@ -116,11 +216,20 @@ class TestController extends GetxController {
           await _storage.remove(_draftKey);
         } on ApiException catch (e) {
           if (e.statusCode != 409) rethrow;
+          await _storage.write(
+            '${_draftKey}_conflict_${DateTime.now().toUtc().microsecondsSinceEpoch}',
+            Map<String, dynamic>.from(cached),
+          );
+          studyMessage(
+            'Tiến độ cần đối chiếu',
+            'Bản nháp chưa được server chấp nhận đã được giữ riêng trên máy. Bài được mở theo tiến độ server.',
+          );
         }
       }
       final data = await _apiClient.get('/tests/attempts/$id/resume');
       if (data['completed'] == true) {
         await _storage.remove(_draftKey);
+        await _forgetAttempt();
         _isTestActive.value = false;
         final result = await _apiClient.get('/tests/attempts/$id/results');
         Get.to(
@@ -129,6 +238,10 @@ class TestController extends GetxController {
         return;
       }
       _currentTest.value = Map<String, dynamic>.from(data['test']);
+      _progressRevision = [
+        int.tryParse('${data['progress_revision']}') ?? 0,
+        cached is Map ? int.tryParse('${cached['progress_revision']}') ?? 0 : 0,
+      ].reduce((a, b) => a > b ? a : b);
       _questions.assignAll(
         (data['questions'] as List).map((q) => Map<String, dynamic>.from(q)),
       );
@@ -160,8 +273,18 @@ class TestController extends GetxController {
       _paused = false;
       _questionOpenedAt = DateTime.now();
       _isTestActive.value = true;
+      await _rememberAttempt(id);
+      if (isClosed) return;
       syncMessage.value = 'Đã khôi phục bài làm';
       _startTimer();
+      _event(
+        'QUESTION_VIEWED',
+        payload: {
+          'reason': 'start_or_resume',
+          'position': currentQuestionIndex,
+        },
+      );
+      unawaited(_events.flush());
     } catch (e) {
       studyMessage('Không thể tiếp tục', e.toString());
     } finally {
@@ -239,126 +362,122 @@ class TestController extends GetxController {
     final args = Get.arguments;
     final part = args is Map ? args['part'] : null;
     _selectedPart.value = part is int && part >= 1 && part <= 7 ? part : null;
-    loadTests(part: _selectedPart.value);
+  }
+
+  @override
+  void onReady() {
+    super.onReady();
+    if (!isClosed) loadTests(part: _selectedPart.value);
   }
 
   @override
   void onClose() {
+    _events.removeListener(_eventStatus);
+    if (_ownsEvents) _events.dispose();
     _timer?.cancel();
+    _audioRequest++;
+    _durationSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _playerSubscription?.cancel();
     _audioPlayer.dispose();
     super.onClose();
   }
 
   // Build full audio URL from relative path
-  String _buildAudioUrl(String? audioPath) {
-    if (audioPath == null || audioPath.isEmpty) return '';
+  String _buildAudioUrl(String? audioPath) => resolveMediaUrl(
+    audioPath,
+    apiBaseUrl: resolveApiBaseUrl(storedBaseUrl: _storage.read('api_base_url')),
+  );
 
-    // Nếu đã là full URL, return luôn
-    if (audioPath.startsWith('http://') ||
-        audioPath.startsWith('https://') ||
-        audioPath.startsWith('data:')) {
-      return audioPath;
-    }
-
-    // Build full URL từ base URL
-    final override = _storage.read('api_base_url');
-    String baseUrl;
-
-    const configured = String.fromEnvironment('API_BASE_URL');
-    if (configured.isNotEmpty) {
-      baseUrl = configured.replaceAll('/api', '');
-    } else if (override is String && override.isNotEmpty) {
-      baseUrl = override.replaceAll('/api', '');
-    } else {
-      if (kIsWeb) {
-        baseUrl = 'http://localhost:3000';
-      } else if (Platform.isAndroid) {
-        baseUrl = 'http://10.0.2.2:3000';
-      } else {
-        baseUrl = 'http://localhost:3000';
+  void _watchAudio() {
+    _durationSubscription ??= _audioPlayer.durationStream.listen((duration) {
+      if (!isClosed && duration != null) _audioDuration.value = duration;
+    });
+    _positionSubscription ??= _audioPlayer.positionStream.listen((position) {
+      if (!isClosed) _audioPosition.value = position;
+    });
+    _playerSubscription ??= _audioPlayer.playerStateStream.listen((state) {
+      if (!isClosed) {
+        if (!state.playing ||
+            state.processingState == ProcessingState.completed) {
+          _audioEventRecorded = false;
+        }
+        _isPlayingAudio.value =
+            state.playing && state.processingState != ProcessingState.completed;
+        if (!_audioEventRecorded &&
+            state.playing &&
+            state.processingState == ProcessingState.ready &&
+            _currentAudioUrl.value == _questionAudio(currentQuestion)) {
+          _audioEventRecorded = true;
+          _event(
+            'AUDIO_PLAYED',
+            payload: {
+              'audio_url': _currentAudioUrl.value,
+              'position_ms': _audioPosition.value.inMilliseconds,
+            },
+          );
+        }
       }
-    }
-
-    // Đảm bảo audioPath bắt đầu bằng /
-    final path = audioPath.startsWith('/') ? audioPath : '/$audioPath';
-    return '$baseUrl$path';
+    });
   }
 
-  // Phát audio cho câu hỏi listening
-  Future<void> playAudio(String? audioPath) async {
-    if (audioPath == null || audioPath.isEmpty) {
-      studyMessage(
-        'Lỗi',
-        'Không có file audio',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.red[100],
-        colorText: Colors.red[800],
-      );
-      return;
-    }
+  void _audioError(Object error, int request) {
+    if (isClosed || request != _audioRequest) return;
+    _isPlayingAudio.value = false;
+    _currentAudioUrl.value = null;
+    _audioPosition.value = Duration.zero;
+    _audioDuration.value = Duration.zero;
+    studyMessage('Lỗi', 'Không thể phát audio. Vui lòng thử lại.');
+  }
 
+  Future<void> _play(int request) async {
     try {
-      // Nếu đang phát cùng audio, pause/resume
-      if (_currentAudioUrl.value == audioPath) {
-        if (_isPlayingAudio.value) {
-          await _audioPlayer.pause();
-          _isPlayingAudio.value = false;
-        } else {
-          await _audioPlayer.play();
-          _isPlayingAudio.value = true;
-        }
-        return;
-      }
-
-      // Dừng audio hiện tại nếu có
-      await _audioPlayer.stop();
-      _audioPosition.value = Duration.zero;
-      _audioDuration.value = Duration.zero;
-
-      _currentAudioUrl.value = audioPath;
-      final fullUrl = _buildAudioUrl(audioPath);
-
-      await _audioPlayer.setUrl(fullUrl);
-      await _audioPlayer.setVolume(1.0);
-
-      // Lắng nghe duration
-      _audioPlayer.durationStream.listen((duration) {
-        if (duration != null) {
-          _audioDuration.value = duration;
-        }
-      });
-
-      // Lắng nghe position
-      _audioPlayer.positionStream.listen((position) {
-        _audioPosition.value = position;
-      });
-
-      // Lắng nghe khi audio kết thúc
-      _audioPlayer.playerStateStream.listen((state) {
-        if (state.processingState == ProcessingState.completed) {
-          _isPlayingAudio.value = false;
-          _audioPosition.value = Duration.zero;
-        } else if (state.playing) {
-          _isPlayingAudio.value = true;
-        } else {
-          _isPlayingAudio.value = false;
-        }
-      });
-
       await _audioPlayer.play();
+    } catch (error) {
+      _audioError(error, request);
+    }
+  }
+
+  Future<void> playAudio(String? audioPath) async {
+    if (audioPath == null || audioPath.trim().isEmpty) return;
+    final request = ++_audioRequest;
+    try {
+      _watchAudio();
+      if (_currentAudioUrl.value == audioPath) {
+        final ended =
+            _audioPlayer.processingState == ProcessingState.completed ||
+            (_audioDuration.value > Duration.zero &&
+                _audioPosition.value >= _audioDuration.value);
+        if (ended) {
+          // A completed player can still have playing=true. Pause before
+          // seeking so the following play starts a fresh playback session.
+          await _audioPlayer.pause();
+          if (request != _audioRequest || isClosed) return;
+          await _audioPlayer.seek(Duration.zero);
+          if (request != _audioRequest || isClosed) return;
+          _audioPosition.value = Duration.zero;
+        } else if (_isPlayingAudio.value) {
+          await _audioPlayer.pause();
+          if (request == _audioRequest) _isPlayingAudio.value = false;
+          return;
+        }
+      } else {
+        _isPlayingAudio.value = false;
+        await _audioPlayer.stop();
+        if (request != _audioRequest || isClosed) return;
+        _audioPosition.value = Duration.zero;
+        _audioDuration.value = Duration.zero;
+        _currentAudioUrl.value = audioPath;
+        final duration = await _audioPlayer.setUrl(_buildAudioUrl(audioPath));
+        if (request != _audioRequest || isClosed) return;
+        _audioDuration.value = duration ?? Duration.zero;
+        await _audioPlayer.setVolume(1.0);
+      }
+      if (request != _audioRequest || isClosed) return;
       _isPlayingAudio.value = true;
-    } catch (e) {
-      _isPlayingAudio.value = false;
-      _currentAudioUrl.value = null;
-      _audioPosition.value = Duration.zero;
-      _audioDuration.value = Duration.zero;
-      studyMessage(
-        'Lỗi',
-        'Không thể phát audio: $e',
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: Colors.red[100],
-        colorText: Colors.red[800],
-      );
+      unawaited(_play(request));
+    } catch (error) {
+      _audioError(error, request);
     }
   }
 
@@ -373,6 +492,7 @@ class TestController extends GetxController {
 
   // Dừng audio
   Future<void> stopAudio() async {
+    _audioRequest++;
     try {
       await _audioPlayer.stop();
       _isPlayingAudio.value = false;
@@ -428,6 +548,7 @@ class TestController extends GetxController {
   }
 
   Future<void> startTest(Map<String, dynamic> test) async {
+    if (!_sameContext) return;
     if (_isLoading.value || _isSubmitting.value) return;
     try {
       _isLoading.value = true;
@@ -489,41 +610,127 @@ class TestController extends GetxController {
   }
 
   void selectAnswer(String answer) {
+    if (!_sameContext) return;
     if (_isSubmitting.value || _answersSaved || _paused || !isTestActive) {
       return;
     }
+    final previous = _selectedAnswers[_currentQuestionIndex.value];
+    if (previous == answer) return;
+    _event(
+      previous == null ? 'ANSWER_SUBMITTED' : 'ANSWER_CHANGED',
+      payload: {'previous_answer': previous, 'new_answer': answer},
+    );
     _selectedAnswers[_currentQuestionIndex.value] = answer;
     unawaited(saveProgress());
   }
 
-  void nextQuestion() {
-    if (_paused || isSubmitting) return;
-    if (_currentQuestionIndex.value < _questions.length - 1) {
-      _recordQuestionTime();
-      _currentQuestionIndex.value++;
-      unawaited(saveProgress());
+  String? _questionAudio(Map<String, dynamic>? question) {
+    if (question == null || ![1, 2, 3, 4].contains(question['part_number'])) {
+      return null;
     }
+    final path = (question['material_audio'] ?? question['audio_url'])
+        ?.toString()
+        .trim();
+    return path == null || path.isEmpty ? null : path;
   }
 
-  void previousQuestion() {
-    if (_paused || isSubmitting) return;
-    if (_currentQuestionIndex.value > 0) {
-      _recordQuestionTime();
-      _currentQuestionIndex.value--;
-      unawaited(saveProgress());
+  String? _readingPassageKey(Map<String, dynamic> q) {
+    if ('${q['part_number']}' == '7' && q['group_id'] != null) {
+      return 'group_id:${q['group_id']}';
     }
+    for (final field in [
+      'passage_id',
+      'group_id',
+      'passage_image_url',
+      'image_url',
+      'group_image_url',
+    ]) {
+      final value = q[field]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return '$field:$value';
+    }
+    final passages = q['passages'] as List? ?? [];
+    if (passages.isEmpty) return null;
+    final values = passages
+        .map((p) => p['passage_id'] ?? p['image_url'])
+        .toList();
+    if (values.any((value) => value == null)) return null;
+    return 'passages:${values.join('|')}';
   }
+
+  // Adjacent questions share one listening group or reading passage page.
+  List<int> get visibleQuestionIndices {
+    final index = currentQuestionIndex;
+    if (index < 0 || index >= _questions.length) return [];
+    final q = _questions[index];
+    final audio = _questionAudio(q);
+    final part = '${q['part_number']}';
+    final isReadingGroup = part == '6' || part == '7';
+    final passageKey = isReadingGroup ? _readingPassageKey(q) : null;
+    if (isReadingGroup
+        ? passageKey == null
+        : (!['3', '4'].contains(part) || audio == null)) {
+      return [index];
+    }
+    bool same(int other) {
+      final candidate = _questions[other];
+      if (isReadingGroup) {
+        return '${candidate['part_number']}' == part &&
+            _readingPassageKey(candidate) == passageKey;
+      }
+      return '${candidate['part_number']}' == part &&
+          _questionAudio(candidate) == audio &&
+          candidate['group_id'] == q['group_id'];
+    }
+
+    var first = index;
+    var last = index;
+    while (first > 0 && same(first - 1)) {
+      first--;
+    }
+    while (last + 1 < _questions.length && same(last + 1)) {
+      last++;
+    }
+    return [for (var i = first; i <= last; i++) i];
+  }
+
+  void selectAnswerAt(int index, String answer) {
+    if (!visibleQuestionIndices.contains(index)) return;
+    goToQuestion(index);
+    selectAnswer(answer);
+  }
+
+  void nextQuestion() => goToQuestion(visibleQuestionIndices.last + 1);
+  void previousQuestion() => goToQuestion(visibleQuestionIndices.first - 1);
 
   void goToQuestion(int index) {
-    if (_paused || isSubmitting) return;
-    if (index >= 0 && index < _questions.length) {
-      _recordQuestionTime();
-      _currentQuestionIndex.value = index;
-      unawaited(saveProgress());
+    if (_paused ||
+        isSubmitting ||
+        !isTestActive ||
+        index == currentQuestionIndex ||
+        index < 0 ||
+        index >= _questions.length) {
+      return;
+    }
+    final previousAudio = _questionAudio(currentQuestion);
+    _recordQuestionTime();
+    _currentQuestionIndex.value = index;
+    _event(
+      'QUESTION_VIEWED',
+      payload: {'reason': 'navigation', 'position': index},
+    );
+    unawaited(saveProgress());
+    final nextAudio = _questionAudio(currentQuestion);
+    if (nextAudio == null) {
+      unawaited(stopAudio());
+    } else if (nextAudio != previousAudio ||
+        _currentAudioUrl.value != nextAudio) {
+      // A new source stops the old recording; shared conversations keep playing.
+      unawaited(playAudio(nextAudio));
     }
   }
 
   Future<void> submitTest() async {
+    if (!_sameContext) return;
     if (_isSubmitting.value || _attemptId.value == null) return;
     _isSubmitting.value = true;
     _timer?.cancel();
@@ -541,9 +748,12 @@ class TestController extends GetxController {
         }
       }
       if (!_submissionCompleted) {
+        if (!_sameContext) return;
         await _apiClient.put('/tests/attempts/$attemptId/complete', {});
         _submissionCompleted = true;
+        unawaited(_events.flush());
         await _storage.remove(_draftKey);
+        await _forgetAttempt();
       }
       final response = await _apiClient.get(
         '/tests/attempts/$attemptId/results',
@@ -577,6 +787,7 @@ class TestController extends GetxController {
   void exitTest() async {
     await pauseAttempt();
     _timer?.cancel();
+    await _forgetAttempt();
     // Dừng audio khi thoát bài test
     await stopAudio();
     _isTestActive.value = false;
@@ -590,6 +801,7 @@ class TestController extends GetxController {
     if (isTestActive) await pauseAttempt();
     _timer?.cancel();
     _isTestActive.value = false;
+    await _forgetAttempt();
     _attemptId.value = null;
     // Dừng audio khi reset bài test
     await stopAudio();

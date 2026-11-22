@@ -2,17 +2,270 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'toeic_theme.dart';
 
+class StudyAuthFrame extends StatelessWidget {
+  final Widget child;
+  const StudyAuthFrame({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: LayoutBuilder(
+      builder: (context, bounds) => Row(
+        children: [
+          if (bounds.maxWidth >= 900)
+            Expanded(
+              child: Container(
+                height: double.infinity,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF0F3F1),
+                  border: Border(right: BorderSide(color: ToeicColors.line)),
+                ),
+                padding: const EdgeInsets.all(56),
+                child: SafeArea(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const StudyBrand(),
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Không gian học tập\ncủa riêng bạn.',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.headlineLarge,
+                                ),
+                                const SizedBox(height: 20),
+                                const Text(
+                                  'Luyện từng kỹ năng, lưu từ vựng và theo dõi kết quả TOEIC tại một nơi.',
+                                  style: TextStyle(
+                                    color: ToeicColors.muted,
+                                    height: 1.8,
+                                  ),
+                                ),
+                                const SizedBox(height: 32),
+                                for (final item in const [
+                                  (
+                                    Icons.headphones_outlined,
+                                    'Listening & Reading',
+                                  ),
+                                  (
+                                    Icons.menu_book_outlined,
+                                    'Sổ từ vựng cá nhân',
+                                  ),
+                                  (
+                                    Icons.insights_outlined,
+                                    'Kết quả & tiến độ học tập',
+                                  ),
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 18),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          item.$1,
+                                          size: 20,
+                                          color: ToeicColors.teal,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            item.$2,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: ToeicColors.muted,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'TOEIC Learning',
+                        style: TextStyle(
+                          color: ToeicColors.muted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: ColoredBox(
+              color: Colors.white,
+              child: SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 448),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Reuses the mobile destinations as a quiet sidebar on desktop.
+class StudyScaffold extends StatelessWidget {
+  final PreferredSizeWidget? appBar;
+  final Widget body;
+  final Widget? bottomNavigationBar;
+  const StudyScaffold({
+    super.key,
+    this.appBar,
+    required this.body,
+    this.bottomNavigationBar,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final navigation = bottomNavigationBar;
+      if (constraints.maxWidth < 1000 || navigation is! StudyNavigation) {
+        return Scaffold(
+          appBar: appBar,
+          body: body,
+          bottomNavigationBar: bottomNavigationBar,
+        );
+      }
+      const labels = ['Trang chủ', 'Luyện đề', 'Từ vựng', 'Hồ sơ'];
+      const icons = [
+        Icons.grid_view_outlined,
+        Icons.article_outlined,
+        Icons.menu_book_outlined,
+        Icons.person_outline,
+      ];
+      return Material(
+        color: ToeicColors.background,
+        child: Row(
+          children: [
+            Container(
+              width: 224,
+              decoration: const BoxDecoration(
+                color: Color(0xFFF3F4F6),
+                border: Border(right: BorderSide(color: ToeicColors.line)),
+              ),
+              child: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: StudyBrand(),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(24, 20, 24, 12),
+                      child: Text(
+                        'Không gian học tập',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ToeicColors.muted,
+                        ),
+                      ),
+                    ),
+                    for (var i = 0; i < labels.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 3,
+                        ),
+                        child: Material(
+                          color: navigation.selected == i
+                              ? const Color(0xFFE6EFEB)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                          child: ListTile(
+                            selected: navigation.selected == i,
+                            selectedColor: ToeicColors.teal,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            leading: Icon(icons[i], size: 20),
+                            title: Text(labels[i]),
+                            onTap: () => navigation.navigate(i),
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'TOEIC Learning',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: ToeicColors.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Scaffold(appBar: appBar, body: body),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class StudyAdaptiveGrid extends StatelessWidget {
+  final List<Widget> children;
+  const StudyAdaptiveGrid({super.key, required this.children});
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 700 ? 2 : 1;
+      final width = (constraints.maxWidth - (columns - 1) * 16) / columns;
+      return Wrap(
+        spacing: 16,
+        runSpacing: 16,
+        children: [
+          for (final child in children) SizedBox(width: width, child: child),
+        ],
+      );
+    },
+  );
+}
+
 class StudyNavigation extends StatelessWidget {
   final int selected;
   const StudyNavigation({super.key, required this.selected});
+  void navigate(int index) {
+    if (index != selected) {
+      Get.offNamed(['/home', '/test', '/vocabulary', '/profile'][index]);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => NavigationBar(
     selectedIndex: selected,
-    onDestinationSelected: (index) {
-      if (index != selected) {
-        Get.offNamed(['/home', '/test', '/vocabulary', '/profile'][index]);
-      }
-    },
+    onDestinationSelected: navigate,
     destinations: const [
       NavigationDestination(
         icon: Icon(Icons.grid_view_outlined),
@@ -41,28 +294,34 @@ class StudyNavigation extends StatelessWidget {
 class StudyPage extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
+  final double maxWidth;
   const StudyPage({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(24),
+    this.maxWidth = 1080,
   });
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 820),
-      child: Padding(padding: padding, child: child),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Padding(
+          padding:
+              constraints.maxWidth < 600 && padding == const EdgeInsets.all(24)
+              ? const EdgeInsets.all(16)
+              : padding,
+          child: child,
+        ),
+      ),
     ),
   );
 }
 
 class StudyHeading extends StatelessWidget {
   final String title, subtitle;
-  const StudyHeading({
-    super.key,
-    required this.title,
-    required this.subtitle,
-  });
+  const StudyHeading({super.key, required this.title, required this.subtitle});
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,11 +350,11 @@ class StudyTag extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     decoration: BoxDecoration(
       color: background,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(5),
     ),
     child: Text(
       text,
-      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w500),
     ),
   );
 }
@@ -117,11 +376,7 @@ class StudyEmpty extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CircleAvatar(
-          radius: 34,
-          backgroundColor: ToeicColors.mint,
-          child: Icon(icon, size: 30, color: ToeicColors.teal),
-        ),
+        Icon(icon, size: 32, color: const Color(0xFF8B9B94)),
         const SizedBox(height: 18),
         Text(
           title,
@@ -163,11 +418,19 @@ class StudyMetric extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: ToeicColors.teal, size: 20),
-          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              Icon(icon, color: ToeicColors.muted, size: 18),
+            ],
+          ),
+          const SizedBox(height: 12),
           Text(value, style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 4),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     ),
@@ -185,31 +448,35 @@ class StudyBrand extends StatelessWidget {
         width: 34,
         height: 34,
         decoration: BoxDecoration(
-          color: light ? Colors.white.withValues(alpha: .13) : ToeicColors.mint,
-          borderRadius: BorderRadius.circular(11),
+          color: light ? Colors.white.withValues(alpha: .13) : ToeicColors.teal,
+          borderRadius: BorderRadius.circular(7),
         ),
-        child: Icon(
-          Icons.graphic_eq_rounded,
-          size: 21,
-          color: light ? Colors.white : ToeicColors.teal,
-        ),
+        child: Icon(Icons.menu_book_outlined, size: 21, color: Colors.white),
       ),
       const SizedBox(width: 9),
       Text(
         'TOEIC',
         style: TextStyle(
           fontSize: 19,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 1.4,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.5,
           color: light ? Colors.white : ToeicColors.ink,
         ),
       ),
-
     ],
   );
 }
 
 int studyInt(dynamic value) => int.tryParse(value?.toString() ?? '') ?? 0;
+
+bool studyShowsQuestionImage(Map<String, dynamic> question) {
+  final part = studyInt(question['part_number']);
+  if (part != 3 && part != 4) return true;
+  return RegExp(
+    r'\blook\s+at\s+the\s+graphic\b',
+    caseSensitive: false,
+  ).hasMatch(question['question_text']?.toString() ?? '');
+}
 
 String studyDate(dynamic value) {
   final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();

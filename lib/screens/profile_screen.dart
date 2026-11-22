@@ -3,10 +3,12 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart' as dio;
 import 'package:get_storage/get_storage.dart';
+import '../core/api_config.dart';
 import '../controllers/profile_controller.dart';
 import '../ui/toeic_widgets.dart';
 import '../ui/toeic_theme.dart';
 import 'test_history_screen.dart';
+import '../ui/ai_assessment_page.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -18,7 +20,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final c = Get.find<ProfileController>();
   bool uploading = false;
   String get base =>
-      GetStorage().read<String>('api_base_url') ?? 'http://127.0.0.1:3000/api';
+      resolveApiBaseUrl(storedBaseUrl: GetStorage().read('api_base_url'));
   Future<void> upload() async {
     try {
       final file = await ImagePicker().pickImage(
@@ -67,7 +69,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => StudyScaffold(
     appBar: AppBar(title: const Text('Hồ sơ học tập')),
     bottomNavigationBar: const StudyNavigation(selected: 3),
     body: Obx(() {
@@ -193,6 +195,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 14),
                 Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.insights),
+                    title: const Text('Đánh giá theo 7 Part'),
+                    subtitle: const Text(
+                      'Xem bằng chứng từng Part và chọn phần cần ôn',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Get.to(() => const AiAssessmentPage()),
+                  ),
+                ),
+                Card(
                   child: Column(
                     children: [
                       _stat(
@@ -207,7 +220,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       _stat(
                         Icons.track_changes,
-                        'Tỷ lệ câu đúng',
+                        'Tỷ lệ đúng / tổng câu',
                         '${user['accuracy_percentage'] ?? 0}%',
                       ),
                     ],
@@ -215,7 +228,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Thống kê dựa trên bài đã nộp, không phải điểm TOEIC quy đổi.',
+                  'Tỷ lệ ở đây tính trên tổng câu, gồm câu bỏ trống. Mục hướng luyện tập tách riêng câu bỏ trống. Không phải điểm TOEIC quy đổi.',
                   style: TextStyle(color: ToeicColors.muted, fontSize: 12),
                 ),
                 const SizedBox(height: 24),

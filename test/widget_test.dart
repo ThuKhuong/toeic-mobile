@@ -10,6 +10,9 @@ void main() {
         const MaterialApp(
           home: AttemptResultsScreen(
             result: {
+              // Legacy fields stay harmless and never render model UI.
+              'ai_prediction': {'status': 'ready', 'probability': .371},
+              'question_prediction': {'status': 'ready', 'questions': []},
               'attempt': {
                 'test_name': 'Đề thử',
                 'total_correct': 0,
@@ -35,6 +38,9 @@ void main() {
       expect(find.text('Nội dung đã lưu'), findsOneWidget);
       expect(find.text('B'), findsOneWidget);
       expect(find.text('Giải thích đã lưu'), findsOneWidget);
+      expect(find.text('Đánh giá theo 7 Part'), findsOneWidget);
+      expect(find.textContaining('37.1%'), findsNothing);
+      expect(find.text('Thử lại dự đoán AI'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
