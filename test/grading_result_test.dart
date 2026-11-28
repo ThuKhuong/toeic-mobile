@@ -64,7 +64,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('33%'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
     expect(find.textContaining('/990'), findsNothing);
     expect(find.text('Đúng: 1'), findsOneWidget);
     expect(find.text('Sai: 1'), findsOneWidget);

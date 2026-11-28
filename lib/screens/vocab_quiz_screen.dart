@@ -37,29 +37,27 @@ class VocabQuizScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                 ],
                 if (!c.hasSelectedTopic) ...[
-                  const StudyHeading(
-                    title: 'Chọn một chủ đề.',
-                    subtitle:
-                        'Nhớ nghĩa, hiểu ngữ cảnh. Ôn lại từ vựng qua các câu hỏi ngắn.',
-                  ),
-                  const SizedBox(height: 24),
                   Card(
                     color: ToeicColors.mint,
                     child: ListTile(
-                      contentPadding: const EdgeInsets.all(20),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       leading: const Icon(
                         Icons.shuffle,
                         color: ToeicColors.teal,
+                        size: 20,
                       ),
-                      title: const Text('Ôn tập tổng hợp'),
-                      subtitle: const Text(
-                        'Kết hợp các chủ đề trong sổ từ của bạn',
+                      title: const Text(
+                        'Ôn tập tổng hợp',
+                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      trailing: const Icon(Icons.arrow_forward),
+                      trailing: const Icon(Icons.arrow_forward, size: 18),
                       onTap: () => c.startQuizWithTopic(null),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   ...c.topics.map(
                     (t) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -157,11 +155,14 @@ class VocabQuizScreen extends StatelessWidget {
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      OutlinedButton(
-                        onPressed: c.currentIndex > 0 && !c.submitting.value
-                            ? c.prev
-                            : null,
-                        child: const Text('Trước'),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed:
+                              c.currentIndex > 0 && !c.submitting.value
+                              ? c.prev
+                              : null,
+                          child: const Text('Câu trước'),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

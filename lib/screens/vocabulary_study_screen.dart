@@ -103,13 +103,9 @@ class _VocabularyStudyScreenState extends State<VocabularyStudyScreen> {
                 ),
               ] else if (c.currentWord != null) ...[
                 Text('Từ ${c.index.value + 1}/${c.words.length}'),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 LinearProgressIndicator(value: c.index.value / c.words.length),
-                const SizedBox(height: 16),
-                const Text(
-                  'Tiến độ được lưu sau mỗi lần đánh giá. Bạn có thể thoát và học tiếp.',
-                ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 14),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(28),

@@ -13,24 +13,17 @@ class AuthPage extends StatelessWidget {
     final c = Get.find<AuthController>();
     return StudyAuthFrame(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const StudyBrand(),
-            const SizedBox(height: 40),
+            const SizedBox(height: 20),
             Text(
               register ? 'Tạo tài khoản' : 'Đăng nhập',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
-            const SizedBox(height: 6),
-            Text(
-              register
-                  ? 'Nhập thông tin để tạo tài khoản.'
-                  : 'Nhập email và mật khẩu của bạn.',
-              style: const TextStyle(color: ToeicColors.muted),
-            ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 18),
             Form(
               key: register ? c.registerFormKey : c.loginFormKey,
               child: AutofillGroup(
@@ -44,13 +37,13 @@ class AuthPage extends StatelessWidget {
                         autofillHints: const [AutofillHints.name],
                         decoration: const InputDecoration(
                           labelText: 'Họ và tên',
-                          prefixIcon: Icon(Icons.person_outline),
+                          prefixIcon: Icon(Icons.person_outline, size: 18),
                         ),
                         validator: (value) => (value?.trim().isEmpty ?? true)
                             ? 'Vui lòng nhập họ tên'
                             : null,
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                     ],
                     TextFormField(
                       controller: register
@@ -63,14 +56,14 @@ class AuthPage extends StatelessWidget {
                       decoration: const InputDecoration(
                         labelText: 'Email',
                         hintText: 'ban@example.com',
-                        prefixIcon: Icon(Icons.alternate_email),
+                        prefixIcon: Icon(Icons.alternate_email, size: 18),
                       ),
                       validator: (value) =>
                           GetUtils.isEmail(value?.trim() ?? '')
                           ? null
                           : 'Vui lòng nhập email hợp lệ',
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Obx(
                       () => TextFormField(
                         controller: register
@@ -94,13 +87,16 @@ class AuthPage extends StatelessWidget {
                         },
                         decoration: InputDecoration(
                           labelText: 'Mật khẩu',
-                          prefixIcon: const Icon(Icons.lock_outline),
+                          prefixIcon: const Icon(Icons.lock_outline, size: 18),
                           suffixIcon: IconButton(
                             tooltip: 'Hiện / ẩn mật khẩu',
                             onPressed: () => register
                                 ? c.obscureRegisterPassword.toggle()
                                 : c.obscureLoginPassword.toggle(),
-                            icon: const Icon(Icons.visibility_outlined),
+                            icon: const Icon(
+                              Icons.visibility_outlined,
+                              size: 18,
+                            ),
                           ),
                         ),
                         validator: (value) => (value?.length ?? 0) < 6
@@ -108,8 +104,31 @@ class AuthPage extends StatelessWidget {
                             : null,
                       ),
                     ),
+                    if (!register)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          key: const ValueKey('forgot-password-button'),
+                          onPressed: () {
+                            c.prepareForgotPasswordForm();
+                            _showForgotPasswordDialog(context, c);
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(0, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'Quên mật khẩu?',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      ),
                     if (register) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Obx(
                         () => TextFormField(
                           controller: c.registerConfirmPasswordController,
@@ -120,12 +139,18 @@ class AuthPage extends StatelessWidget {
                           },
                           decoration: InputDecoration(
                             labelText: 'Xác nhận mật khẩu',
-                            prefixIcon: const Icon(Icons.lock_outline),
+                            prefixIcon: const Icon(
+                              Icons.lock_outline,
+                              size: 18,
+                            ),
                             suffixIcon: IconButton(
                               tooltip: 'Hiện / ẩn mật khẩu',
                               onPressed:
                                   c.obscureRegisterConfirmPassword.toggle,
-                              icon: const Icon(Icons.visibility_outlined),
+                              icon: const Icon(
+                                Icons.visibility_outlined,
+                                size: 18,
+                              ),
                             ),
                           ),
                           validator: (value) =>
@@ -136,7 +161,7 @@ class AuthPage extends StatelessWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     Obx(() {
                       final message = register
                           ? c.registerMessage.value
@@ -147,11 +172,11 @@ class AuthPage extends StatelessWidget {
                         return const SizedBox.shrink();
                       }
                       return Container(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: success ? ToeicColors.mint : ToeicColors.peach,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           message,
@@ -159,6 +184,7 @@ class AuthPage extends StatelessWidget {
                             register ? 'register-feedback' : 'login-feedback',
                           ),
                           style: TextStyle(
+                            fontSize: 13,
                             color: success
                                 ? ToeicColors.teal
                                 : ToeicColors.error,
@@ -175,8 +201,8 @@ class AuthPage extends StatelessWidget {
                             : c.loginWithForm,
                         child: c.isLoading
                             ? const SizedBox(
-                                width: 20,
-                                height: 20,
+                                width: 18,
+                                height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
@@ -189,7 +215,7 @@ class AuthPage extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
             Center(
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -197,7 +223,10 @@ class AuthPage extends StatelessWidget {
                 children: [
                   Text(
                     register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?',
-                    style: const TextStyle(color: ToeicColors.muted),
+                    style: const TextStyle(
+                      color: ToeicColors.muted,
+                      fontSize: 13,
+                    ),
                   ),
                   TextButton(
                     onPressed: () {
@@ -215,6 +244,180 @@ class AuthPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showForgotPasswordDialog(BuildContext context, AuthController c) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: c.forgotPasswordFormKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Đặt lại mật khẩu',
+                          style: Theme.of(dialogContext).textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Nhập email tài khoản và mật khẩu mới để khôi phục quyền truy cập.',
+                    style: TextStyle(color: ToeicColors.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    key: const ValueKey('forgot-email-input'),
+                    controller: c.forgotEmailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Email đã đăng ký',
+                      hintText: 'ban@example.com',
+                      prefixIcon: Icon(Icons.alternate_email, size: 18),
+                    ),
+                    validator: (value) =>
+                        GetUtils.isEmail(value?.trim() ?? '')
+                        ? null
+                        : 'Vui lòng nhập email hợp lệ',
+                  ),
+                  const SizedBox(height: 12),
+                  Obx(
+                    () => TextFormField(
+                      key: const ValueKey('forgot-new-password-input'),
+                      controller: c.forgotNewPasswordController,
+                      obscureText: c.obscureForgotNewPassword.value,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: 'Mật khẩu mới',
+                        prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                        suffixIcon: IconButton(
+                          tooltip: 'Hiện / ẩn mật khẩu',
+                          onPressed: c.obscureForgotNewPassword.toggle,
+                          icon: const Icon(
+                            Icons.visibility_outlined,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                      validator: (value) => (value?.length ?? 0) < 6
+                          ? 'Mật khẩu tối thiểu 6 ký tự'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Obx(
+                    () => TextFormField(
+                      key: const ValueKey('forgot-confirm-password-input'),
+                      controller: c.forgotConfirmPasswordController,
+                      obscureText: c.obscureForgotConfirmPassword.value,
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        labelText: 'Xác nhận mật khẩu mới',
+                        prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                        suffixIcon: IconButton(
+                          tooltip: 'Hiện / ẩn mật khẩu',
+                          onPressed: c.obscureForgotConfirmPassword.toggle,
+                          icon: const Icon(
+                            Icons.visibility_outlined,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                      validator: (value) =>
+                          value != c.forgotNewPasswordController.text ||
+                              (value?.isEmpty ?? true)
+                          ? 'Mật khẩu xác nhận không khớp'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Obx(() {
+                    final msg = c.forgotPasswordMessage.value;
+                    if (msg.isEmpty) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: ToeicColors.peach,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        msg,
+                        key: const ValueKey('forgot-password-feedback'),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: ToeicColors.error,
+                        ),
+                      ),
+                    );
+                  }),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: const Text('Hủy'),
+                      ),
+                      Obx(
+                        () => FilledButton(
+                          key: const ValueKey('forgot-submit-button'),
+                          onPressed: c.isResettingPassword
+                              ? null
+                              : () async {
+                                  if (!c.forgotPasswordFormKey.currentState!
+                                      .validate()) {
+                                    return;
+                                  }
+                                  final ok = await c.resetPassword(
+                                    c.forgotEmailController.text.trim(),
+                                    c.forgotNewPasswordController.text,
+                                  );
+                                  if (ok && dialogContext.mounted) {
+                                    Navigator.of(dialogContext).pop();
+                                  }
+                                },
+                          child: c.isResettingPassword
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Lưu mật khẩu mới'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

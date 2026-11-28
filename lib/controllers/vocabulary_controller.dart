@@ -216,6 +216,29 @@ class VocabularyController extends GetxController {
     }
   }
 
+  bool hasWordInNotebook(String wordText) {
+    final normalized = wordText.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    return _vocabularies.any(
+      (item) => (item['word']?.toString().trim().toLowerCase() ?? '') == normalized,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> searchDictionary([String query = '']) async {
+    try {
+      final response = await _apiClient.get(
+        '/student/vocabulary/dictionary',
+        queryParameters: query.trim().isEmpty ? null : {'q': query.trim()},
+      );
+      final rows = response is Map
+          ? (response['data'] as List? ?? const [])
+          : (response is List ? response : const []);
+      return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<String?> saveWord(Map<String, dynamic> data, {int? vocabId}) async {
     if (editing.value) return 'Đang lưu thay đổi, vui lòng chờ.';
     editing.value = true;

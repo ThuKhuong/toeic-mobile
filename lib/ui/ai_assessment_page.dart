@@ -3,11 +3,18 @@ import 'package:get/get.dart';
 import '../controllers/test_controller.dart';
 import '../core/api_client.dart';
 import 'package:intl/intl.dart';
+import 'toeic_theme.dart';
 
 class AiAssessmentPage extends StatefulWidget {
   final Future<Map<String, dynamic>> Function()? loadOverview;
   final ValueChanged<int>? onPractice;
-  const AiAssessmentPage({super.key, this.loadOverview, this.onPractice});
+  final Future<Map<String, dynamic>> Function(String? demo)? estimate;
+  const AiAssessmentPage({
+    super.key,
+    this.loadOverview,
+    this.onPractice,
+    this.estimate,
+  });
   @override
   State<AiAssessmentPage> createState() => _AiAssessmentPageState();
 }
@@ -29,6 +36,10 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
     setState(() {
       _loading = true;
       _error = null;
+      if (_data?['source'] is Map &&
+          _data!['source']['mode'] == 'synthetic_demo') {
+        _data = null;
+      }
     });
     try {
       final dynamic result = widget.loadOverview != null
@@ -55,7 +66,45 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
     }
   }
 
+  Future<void> _estimate(String? demo) async {
+    if (_loading) return;
+    final previous = _data;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _data = null;
+    });
+    try {
+      final dynamic result = widget.estimate != null
+          ? await widget.estimate!(demo)
+          : await (_api ??= ApiClient()).post(
+              '/ai/me/part-assessment/experiment',
+              demo == null ? {} : {'demo': demo},
+            );
+      if (result is! Map ||
+          result['version'] != 'learning_overview_v1' ||
+          result['parts'] is! List ||
+          result['totals'] is! Map ||
+          result['experiment'] is! Map ||
+          result['experiment']['synthetic'] != (demo != null)) {
+        throw const FormatException('Invalid experimental profile');
+      }
+      if (mounted) setState(() => _data = Map<String, dynamic>.from(result));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _data = previous;
+          _error =
+              'Chưa tải được hồ sơ thử nghiệm. Dữ liệu đã tải được giữ nguyên.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   void _practice(int part) {
+    if ((_data?['source'] as Map?)?['mode'] == 'synthetic_demo') return;
     if (widget.onPractice != null) {
       widget.onPractice!(part);
       return;
@@ -77,8 +126,6 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
     Get.toNamed('/test', arguments: {'part': part}, preventDuplicates: false);
   }
 
-  String _percent(dynamic value) =>
-      value is num ? '${(value * 100).toStringAsFixed(1)}%' : 'Chưa có';
   List<Map<String, dynamic>> _maps(dynamic value) => (value as List? ?? [])
       .whereType<Map>()
       .map((r) => Map<String, dynamic>.from(r))
@@ -109,14 +156,79 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
     ];
   }
 
-  Widget _aiStatus(Map ai) {
-    final recorded = ai['status'] == 'experimental_unvalidated';
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
+  Color _levelColor(String? level) {
+    switch (level) {
+      case 'good':
+        return const Color(0xFF15803D);
+      case 'needs_improvement':
+        return ToeicColors.error;
+      case 'developing':
+        return ToeicColors.teal;
+      default:
+        return ToeicColors.muted;
+    }
+  }
+
+  Color _levelBgColor(String? level) {
+    switch (level) {
+      case 'good':
+        return const Color(0xFFF0FDF4);
+      case 'needs_improvement':
+        return const Color(0xFFFEF2F2);
+      case 'developing':
+        return ToeicColors.mint;
+      default:
+        return const Color(0xFFF1F5F9);
+    }
+  }
+
+  Widget _badge(String text, {Color? fg, Color? bg}) {
+    final color = fg ?? ToeicColors.muted;
+    final background = bg ?? const Color(0xFFF1F5F9);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(4),
+      ),
       child: Text(
-        recorded
-            ? 'Ước lượng AI: thử nghiệm, chưa đủ kiểm định để kết luận năng lực. Dữ liệu đến ${_date(ai['as_of'])}.'
-            : 'Ước lượng AI: chưa có kết quả đủ điều kiện sử dụng; thống kê lịch sử vẫn hiển thị.',
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _statBox(String label, String value, {Color? valueColor}) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        decoration: BoxDecoration(
+          color: ToeicColors.background,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: ToeicColors.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11, color: ToeicColors.muted),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: valueColor ?? ToeicColors.ink,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -124,14 +236,70 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
   Widget _partCard(Map<String, dynamic> part) {
     final first = part['first_answers'] as Map? ?? {};
     final trend = part['trend'] as Map? ?? {};
+    final ai = part['ai'] as Map? ?? {};
+    final aiLabel = ai['ability_label']?.toString();
+    final aiLevel = ai['ability_level']?.toString();
+    final recorded =
+        ai['status'] == 'ready' || ai['status'] == 'experimental_unvalidated';
+    final prob = recorded && ai['probability'] is num
+        ? (ai['probability'] as num).toDouble()
+        : null;
     final count = (first['answered'] as num? ?? 0).toInt();
+    final firstRate = (first['correct_rate'] as num?)?.toDouble();
     final history = _maps(part['history_points']);
+    final synthetic = (_data?['source'] as Map?)?['mode'] == 'synthetic_demo';
+    final canPractice = part['practice_available'] == true && !synthetic;
+    final practiceBtn = OutlinedButton(
+      onPressed: canPractice
+          ? () => _practice((part['part'] as num).toInt())
+          : null,
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      ),
+      child: Text(
+        part['practice_available'] == true
+            ? 'Luyện Part ${part['part']}'
+            : 'Chưa có đề',
+        style: const TextStyle(fontSize: 12),
+      ),
+    );
     final hasHistory =
         (part['total'] as num? ?? 0) > 0 ||
         (part['answered'] as num? ?? 0) > 0 ||
         (part['unanswered'] as num? ?? 0) > 0;
-    // Legacy 10+10 question groups may be in one attempt. A valid comparison
-    // must identify two different completed attempts, with rates for each.
+
+    if (!hasHistory) {
+      return Card(
+        key: ValueKey('part-assessment-${part['part']}'),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Part ${part['part']}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(width: 8),
+                  _badge('Chưa có dữ liệu'),
+                ],
+              ),
+              practiceBtn,
+            ],
+          ),
+        ),
+      );
+    }
+
     final comparable =
         trend['status'] == 'descriptive_comparison' &&
         trend['previous_attempt_id'] != null &&
@@ -139,97 +307,90 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
         trend['previous_attempt_id'] != trend['recent_attempt_id'] &&
         trend['previous_rate'] is num &&
         trend['recent_rate'] is num;
+    final String statusText = count < 10
+        ? 'Mới làm $count/10 câu'
+        : aiLabel != null && aiLabel.isNotEmpty
+        ? aiLabel
+        : ai['status'] == 'unavailable'
+        ? 'AI tạm ngưng'
+        : 'Đã có thống kê';
+    final Color accent = count < 10
+        ? ToeicColors.coral
+        : _levelColor(aiLevel);
+    final Color accentBg = count < 10
+        ? ToeicColors.peach
+        : _levelBgColor(aiLevel);
+    final double barValue = (firstRate ?? prob ?? 0.0).clamp(0.0, 1.0);
+
     return Card(
       key: ValueKey('part-assessment-${part['part']}'),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Part ${part['part']}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              !hasHistory
-                  ? 'Chưa có dữ liệu'
-                  : count < 10
-                  ? 'Chưa đủ dữ liệu để nhận xét ổn định'
-                  : 'Có thống kê lịch sử; chưa kết luận mạnh/yếu bằng AI',
-            ),
-            const SizedBox(height: 8),
-            Text(
-              count == 0
-                  ? 'Chưa có câu trả lời lần đầu để nhận xét.'
-                  : 'Lần trả lời đầu: đúng ${first['correct']}/$count câu · ${_percent(first['correct_rate'])}',
-            ),
-            if (count > 0) ...[
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                value: (first['correct_rate'] as num?)?.toDouble() ?? 0,
-              ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              'Tổng lịch sử: ${part['answered']} lượt trả lời · ${part['incorrect']} lượt sai · ${part['unanswered']} câu bỏ trống',
-            ),
-            Text(
-              'Có ${part['repeat_answers']} lượt làm lại; không tính là bằng chứng mới khi gợi ý ôn tập.',
-            ),
-            if (part['evidence_status'] == 'small_sample')
-              const Text('Mẫu còn ít, cần thêm câu mới để có căn cứ so sánh.'),
-            if (comparable) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Xu hướng kết quả câu mới giữa hai lượt: ${_percent(trend['previous_rate'])} → ${_percent(trend['recent_rate'])}.',
-              ),
-              Text(
-                '${_date(trend['previous_at'])} → ${_date(trend['recent_at'])}',
-              ),
-              const Text(
-                'Bộ câu có thể khác độ khó; thay đổi tỷ lệ đúng chưa chứng minh năng lực tăng hoặc giảm.',
-              ),
-              if (trend['small_sample'] == true)
-                const Text(
-                  'Số câu mới ở một trong hai lượt còn ít; cần thêm bài để nhận xét ổn định.',
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Text(
+                  'Part ${part['part']}',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-            ] else ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Xu hướng: chưa đủ hai lượt làm khác nhau để đối chiếu.',
-              ),
-            ],
-            _aiStatus(part['ai'] as Map? ?? {}),
+                _badge(statusText, fg: accent, bg: accentBg),
+                practiceBtn,
+              ],
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: barValue,
+              minHeight: 5,
+              backgroundColor: ToeicColors.line,
+              valueColor: AlwaysStoppedAnimation<Color>(accent),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              [
+                if (count > 0)
+                  'Đã làm đúng ${first['correct']}/$count câu'
+                else
+                  'Chưa có câu trả lời',
+                if (comparable)
+                  'Lần trước → lần này: ${trend['previous_correct'] ?? ''}/${trend['previous_answered'] ?? ''} → ${trend['recent_correct'] ?? ''}/${trend['recent_answered'] ?? ''} câu đúng',
+              ].join(' · '),
+              style: const TextStyle(fontSize: 12, color: ToeicColors.muted),
+            ),
             if (history.isNotEmpty)
               ExpansionTile(
                 key: ValueKey('part-history-${part['part']}'),
                 tilePadding: EdgeInsets.zero,
-                title: Text('Lịch sử ${history.length} lượt làm'),
+                visualDensity: VisualDensity.compact,
+                title: Text(
+                  'Lịch sử ${history.length} lượt làm',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ToeicColors.muted,
+                  ),
+                ),
                 children: [
                   for (final point in history)
                     ListTile(
+                      dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text(
                         'Lượt ${point['attempt_id']} · ${_date(point['end_time'])}',
+                        style: const TextStyle(fontSize: 12),
                       ),
                       subtitle: Text(
-                        'Đúng ${point['correct']}/${point['answered']} câu đã trả lời · bỏ trống ${point['unanswered']} · ${point['repeat_answers']} câu làm lại',
+                        'Đúng ${point['correct']}/${point['answered']} câu · bỏ trống ${point['unanswered']}',
+                        style: const TextStyle(fontSize: 11),
                       ),
                     ),
                 ],
               ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: part['practice_available'] == true
-                  ? () => _practice((part['part'] as num).toInt())
-                  : null,
-              child: Text(
-                part['practice_available'] == true
-                    ? 'Luyện Part ${part['part']}'
-                    : 'Chưa có bài luyện khả dụng',
-              ),
-            ),
           ],
         ),
       ),
@@ -241,14 +402,21 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
     final data = _data;
     final totals = data?['totals'] as Map? ?? {};
     final recommendations = _maps(data?['recommendations']);
+    final experiment = data?['experiment'] as Map?;
+    final aiRanking = data?['ai_ranking'] as Map?;
+    final synthetic = (data?['source'] as Map?)?['mode'] == 'synthetic_demo';
+    final order = _maps(
+      experiment?['order_low_to_high'] ?? aiRanking?['order_low_to_high'],
+    );
+    final String? demoId = (data?['demo'] as Map?)?['id'] as String?;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Đánh giá theo 7 Part'),
+        title: const Text('Đánh giá năng lực'),
         actions: [
           IconButton(
             onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Cập nhật lịch sử',
+            icon: const Icon(Icons.refresh, size: 20),
+            tooltip: 'Làm mới',
           ),
         ],
       ),
@@ -256,19 +424,11 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           children: [
-            const Text(
-              'Kết quả thực tế & hướng luyện tập',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Thống kê mô tả bài đã nộp; gợi ý dùng quy tắc từ lịch sử. Tín hiệu AI thử nghiệm được ghi riêng và chưa dùng để kết luận Part mạnh/yếu.',
-            ),
             if (_loading)
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+                padding: EdgeInsets.symmetric(vertical: 10),
                 child: LinearProgressIndicator(),
               ),
             if (_error != null) ...[
@@ -278,63 +438,255 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
               ),
               TextButton(onPressed: _load, child: const Text('Thử lại')),
             ],
+            if (widget.estimate != null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _loading ? null : () => _estimate(null),
+                    icon: const Icon(Icons.analytics_outlined, size: 16),
+                    label: const Text('Phân tích năng lực AI (LightGBM V2)'),
+                  ),
+                  SizedBox(
+                    width: 220,
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      hint: const Text(
+                        'Dữ liệu minh họa (Demo)',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: synthetic ? demoId : null,
+                      onChanged: _loading
+                          ? null
+                          : (value) {
+                              if (value != null) _estimate(value);
+                            },
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'new',
+                          child: Text(
+                            'Demo 01: chưa có lịch sử',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'single',
+                          child: Text(
+                            'Demo 02: một Part',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'seven',
+                          child: Text(
+                            'Demo 03: bảy Part, nhiều lượt',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (synthetic)
+                    TextButton(
+                      onPressed: _loading ? null : _load,
+                      child: const Text('Về lịch sử thật'),
+                    ),
+                ],
+              ),
+            if (synthetic)
+              const Card(
+                color: ToeicColors.peach,
+                margin: EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Text(
+                    'DỮ LIỆU GIẢ LẬP — Đang xem hồ sơ minh họa.',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
             if (data != null) ...[
-              const SizedBox(height: 12),
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Thống kê lịch sử',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Row(
+                        children: [
+                          _statBox(
+                            'Số bài đã làm',
+                            '${totals['attempts'] ?? 0} bài',
+                          ),
+                          const SizedBox(width: 8),
+                          _statBox(
+                            'Số câu trả lời đúng',
+                            '${totals['correct'] ?? 0}/${totals['answered'] ?? 0} câu',
+                            valueColor: ToeicColors.teal,
+                          ),
+                        ],
                       ),
-                      Text(
-                        '${totals['attempts']} bài đã nộp · ${totals['answered']} lượt trả lời',
-                      ),
-                      Text(
-                        'Đúng ${totals['correct']}/${totals['answered']} lượt · ${_percent(totals['correct_rate'])}',
-                      ),
-                      Text(
-                        '${totals['unanswered']} câu bỏ trống được hiển thị riêng, không đưa vào tỷ lệ đúng ở trang này.',
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Câu trả lời lần đầu: ${totals['first_correct']}/${totals['first_answered']} đúng · ${_percent(totals['first_correct_rate'])}',
-                      ),
-                      Text(
-                        '${totals['repeat_answers']} lượt làm lại được tách khỏi căn cứ gợi ý.',
-                      ),
+                      if (order.length >= 2) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0FDF4),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: const Color(0xFFBBF7D0),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Điểm mạnh nhất (AI)',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFF15803D),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Part ${order.last['part']}',
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: const Color(0xFFFECACA),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Cần tập trung ôn (AI)',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: ToeicColors.error,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Part ${order.first['part']}',
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: ToeicColors.error,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else if ((data['summary']?.toString() ?? '')
+                          .isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          data['summary'].toString(),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: ToeicColors.ink,
+                          ),
+                        ),
+                      ],
+                      if (experiment != null && order.length < 2) ...[
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Chưa đủ hai Part đạt 10 câu mới để xếp hạng mạnh/yếu.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: ToeicColors.muted,
+                          ),
+                        ),
+                      ],
+                      if (experiment?['status'] ==
+                          'model_unavailable_or_partial') ...[
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Một phần hoặc toàn bộ dịch vụ AI chưa sẵn sàng.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: ToeicColors.coral,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(data['summary']?.toString() ?? ''),
-              ),
               if (recommendations.isNotEmpty) ...[
+                const SizedBox(height: 12),
                 Text(
-                  'Gợi ý luyện tập theo quy tắc',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  'Gợi ý ôn tập',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
+                const SizedBox(height: 4),
                 for (final item in recommendations)
                   Card(
+                    margin: const EdgeInsets.symmetric(vertical: 3),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            item['title'].toString(),
-                            style: Theme.of(context).textTheme.titleMedium,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item['title'].toString(),
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item['reason'].toString(),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: ToeicColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          Text(item['reason'].toString()),
-                          const SizedBox(height: 8),
+                          const SizedBox(width: 8),
                           FilledButton(
-                            onPressed: () =>
-                                _practice((item['part'] as num).toInt()),
+                            onPressed: synthetic
+                                ? null
+                                : () =>
+                                      _practice((item['part'] as num).toInt()),
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
                             child: const Text('Chọn bài luyện'),
                           ),
                         ],
@@ -342,17 +694,13 @@ class _AiAssessmentPageState extends State<AiAssessmentPage> {
                     ),
                   ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Text(
-                'Bằng chứng từng Part',
-                style: Theme.of(context).textTheme.titleLarge,
+                'Năng lực 7 Part',
+                style: Theme.of(context).textTheme.titleSmall,
               ),
-              const Text(
-                'Ưu tiên ôn dựa trên tối đa 20 câu mới gần nhất của mỗi Part, với ít nhất 10 câu trả lời lần đầu. Đây là quy tắc gợi ý, chưa bảo đảm đánh giá năng lực.',
-              ),
+              const SizedBox(height: 4),
               for (final part in _parts(data['parts'])) _partCard(part),
-              const SizedBox(height: 16),
-              Text(data['limitation']?.toString() ?? ''),
             ],
           ],
         ),

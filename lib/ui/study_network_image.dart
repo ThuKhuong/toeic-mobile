@@ -54,3 +54,79 @@ class _StudyNetworkImageState extends State<StudyNetworkImage> {
     },
   );
 }
+
+/// Ảnh câu hỏi có chiều cao giới hạn; chạm để phóng to toàn màn hình.
+class ZoomableStudyImage extends StatelessWidget {
+  final String url;
+  final double maxHeight;
+  const ZoomableStudyImage({
+    super.key,
+    required this.url,
+    this.maxHeight = 240,
+  });
+
+  void _open(BuildContext context) => showDialog<void>(
+    context: context,
+    barrierColor: Colors.black87,
+    builder: (ctx) => Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              minScale: 1,
+              maxScale: 5,
+              child: Center(child: StudyNetworkImage(url: url)),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: SafeArea(
+              child: IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Colors.white24),
+                onPressed: () => Navigator.of(ctx).pop(),
+                icon: const Icon(Icons.close, color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: () => _open(context),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        color: const Color(0xFFF1F5F9),
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            StudyNetworkImage(url: url, width: null),
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.zoom_out_map,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

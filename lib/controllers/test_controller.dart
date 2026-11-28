@@ -275,7 +275,14 @@ class TestController extends GetxController {
       _isTestActive.value = true;
       await _rememberAttempt(id);
       if (isClosed) return;
-      syncMessage.value = 'Đã khôi phục bài làm';
+      syncMessage.value = '';
+      if (_selectedAnswers.isNotEmpty) {
+        studyMessage(
+          'Tiếp tục bài làm',
+          'đã khôi phục ${_selectedAnswers.length} câu bạn làm trước đó',
+          duration: const Duration(seconds: 3),
+        );
+      }
       _startTimer();
       _event(
         'QUESTION_VIEWED',

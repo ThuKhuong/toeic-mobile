@@ -78,11 +78,6 @@ class _TestHistoryScreenState extends State<TestHistoryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const StudyHeading(
-                title: 'Bài làm của bạn',
-                subtitle: 'Tiếp tục bài đang làm hoặc xem kết quả bài đã nộp.',
-              ),
-              const SizedBox(height: 20),
               Wrap(
                 spacing: 8,
                 children: [
@@ -98,7 +93,7 @@ class _TestHistoryScreenState extends State<TestHistoryScreen> {
                     ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               if (loading)
                 const Center(child: CircularProgressIndicator())
               else if (error != null)
@@ -110,17 +105,15 @@ class _TestHistoryScreenState extends State<TestHistoryScreen> {
               else if (filtered.isEmpty)
                 const StudyEmpty(
                   title: 'Chưa có bài luyện',
-                  message:
-                      'Kết quả của bạn sẽ xuất hiện tại đây sau khi luyện đề.',
                 )
               else
                 ...filtered.map((a) {
                   final done = a['is_completed'] == true;
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.only(bottom: 10),
                     child: Card(
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(6),
                         onTap: done
                             ? () => view(a)
                             : () async {
@@ -132,71 +125,91 @@ class _TestHistoryScreenState extends State<TestHistoryScreen> {
                                 if (mounted) await load();
                               },
                         child: Padding(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              StudyTag(
-                                done ? 'Đã hoàn thành' : 'Đang làm',
-                                color: done
-                                    ? ToeicColors.teal
-                                    : ToeicColors.coral,
-                                background: done
-                                    ? ToeicColors.mint
-                                    : ToeicColors.peach,
+                              Row(
+                                children: [
+                                  StudyTag(
+                                    done ? 'Đã hoàn thành' : 'Đang làm',
+                                    color: done
+                                        ? ToeicColors.teal
+                                        : ToeicColors.coral,
+                                    background: done
+                                        ? ToeicColors.mint
+                                        : ToeicColors.peach,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (done &&
+                                      a['toeic_estimated_total'] != null)
+                                    StudyTag(
+                                      'TOEIC ước tính: ${a['toeic_estimated_total']}/990',
+                                    ),
+                                  const Spacer(),
+                                  Text(
+                                    studyDate(a['start_time']),
+                                    style: const TextStyle(
+                                      color: ToeicColors.muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                               Text(
                                 '${a['test_name'] ?? 'Bài luyện TOEIC'}',
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                studyDate(a['start_time']),
-                                style: const TextStyle(
-                                  color: ToeicColors.muted,
-                                ),
-                              ),
-                              if (done &&
-                                  a['toeic_estimated_total'] != null) ...[
-                                const SizedBox(height: 12),
-                                StudyTag(
-                                  'TOEIC ước tính: ${a['toeic_estimated_total']}/990',
-                                ),
-                              ],
                               if (done) ...[
-                                const Divider(height: 28),
+                                const SizedBox(height: 6),
                                 Row(
                                   children: [
                                     Expanded(
                                       child: Text(
                                         '${studyInt(a['total_correct'])}/${studyInt(a['total_questions'])} câu đúng · ${studyInt(a['time_spent'])} phút',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: ToeicColors.muted,
+                                        ),
                                       ),
                                     ),
                                     const Icon(
-                                      Icons.arrow_forward,
-                                      size: 20,
-                                      color: ToeicColors.teal,
+                                      Icons.chevron_right,
+                                      size: 18,
+                                      color: ToeicColors.muted,
                                     ),
                                   ],
                                 ),
                               ],
                               if (!done) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  'Đã trả lời ${studyInt(a['answered_count'])}/${studyInt(a['total_questions'])} câu',
-                                ),
-                                TextButton.icon(
-                                  onPressed: () async {
-                                    await Get.to(
-                                      () => TestScreen(
-                                        attemptId: studyInt(a['attempt_id']),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Đã trả lời ${studyInt(a['answered_count'])}/${studyInt(a['total_questions'])} câu',
+                                        style: const TextStyle(fontSize: 13),
                                       ),
-                                    );
-                                    if (mounted) await load();
-                                  },
-                                  icon: const Icon(Icons.play_arrow),
-                                  label: const Text('Tiếp tục làm'),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: () async {
+                                        await Get.to(
+                                          () => TestScreen(
+                                            attemptId: studyInt(
+                                              a['attempt_id'],
+                                            ),
+                                          ),
+                                        );
+                                        if (mounted) await load();
+                                      },
+                                      icon: const Icon(
+                                        Icons.play_arrow,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Tiếp tục làm'),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ],

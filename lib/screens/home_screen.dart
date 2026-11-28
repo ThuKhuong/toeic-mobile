@@ -6,7 +6,6 @@ import '../ui/toeic_theme.dart';
 import '../ui/toeic_widgets.dart';
 import 'test_history_screen.dart';
 import 'attempt_results_screen.dart';
-
 import '../core/api_client.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -25,9 +24,9 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Lịch sử làm bài',
             onPressed: () => Get.to(() => const TestHistoryScreen()),
-            icon: const Icon(Icons.history_rounded),
+            icon: const Icon(Icons.history_rounded, size: 20),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
         ],
       ),
       bottomNavigationBar: const StudyNavigation(selected: 0),
@@ -39,24 +38,23 @@ class HomeScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Obx(
-                  () => Text(
-                    'Xin chào, ${user.user?['full_name'] ?? 'bạn'}',
-                    style: const TextStyle(color: ToeicColors.muted),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Obx(
+                        () => Text(
+                          'Xin chào, ${user.user?['full_name'] ?? 'bạn'}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => Get.toNamed('/test'),
+                      child: const Text('Bắt đầu luyện đề'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Luyện thi TOEIC',
-                  style: Theme.of(context).textTheme.headlineLarge,
-                ),
-                const SizedBox(height: 24),
-                FilledButton.icon(
-                  onPressed: () => Get.toNamed('/test'),
-                  icon: const Icon(Icons.article_outlined, size: 20),
-                  label: const Text('Bắt đầu luyện đề'),
-                ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
                 Obx(() {
                   if (c.error.isNotEmpty) {
                     return Text(
@@ -72,7 +70,6 @@ class HomeScreen extends StatelessWidget {
                               ? '—'
                               : '${c.completed.length}',
                           label: 'Bài đã hoàn thành',
-                          icon: Icons.task_alt,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -80,93 +77,54 @@ class HomeScreen extends StatelessWidget {
                         child: StudyMetric(
                           value: c.loading.value ? '—' : '${c.minutes}',
                           label: 'Phút luyện tập',
-                          icon: Icons.schedule,
                         ),
                       ),
                     ],
                   );
                 }),
-                const SizedBox(height: 30),
-                _section(context, 'Luyện theo kỹ năng', '7 phần thi'),
-                const SizedBox(height: 14),
+                const SizedBox(height: 20),
+                Text(
+                  'Luyện theo kỹ năng',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 10),
                 StudyAdaptiveGrid(
                   children: [
                     _skill(
                       context,
-                      title: 'Listening',
-                      subtitle: 'Nghe hiểu trong ngữ cảnh',
-                      icon: Icons.headphones_rounded,
-                      color: ToeicColors.teal,
-                      background: ToeicColors.mint,
+                      title: 'Listening (Part 1–4)',
                       parts: const [1, 2, 3, 4],
                     ),
                     _skill(
                       context,
-                      title: 'Reading',
-                      subtitle: 'Đọc hiểu & ngữ pháp',
-                      icon: Icons.auto_stories_outlined,
-                      color: ToeicColors.blue,
-                      background: ToeicColors.ice,
+                      title: 'Reading (Part 5–7)',
                       parts: const [5, 6, 7],
                     ),
                   ],
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 12),
                 Card(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
+                  child: ListTile(
+                    dense: true,
                     onTap: () => Get.toNamed('/vocab-quiz'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: ToeicColors.peach,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Icon(
-                              Icons.style_outlined,
-                              color: ToeicColors.coral,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Một chút từ vựng mỗi ngày',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  'Ôn nhanh qua câu hỏi theo chủ đề',
-                                  style: TextStyle(
-                                    color: ToeicColors.muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(
-                            Icons.chevron_right,
-                            color: ToeicColors.muted,
-                          ),
-                        ],
-                      ),
+                    title: const Text(
+                      'Trắc nghiệm từ vựng',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: ToeicColors.muted,
                     ),
                   ),
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 20),
                 Row(
                   children: [
                     Expanded(
                       child: Text(
                         'Lần luyện gần đây',
-                        style: Theme.of(context).textTheme.titleLarge,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     TextButton(
@@ -175,10 +133,11 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
                 Obx(() {
                   if (c.loading.value) {
                     return const Padding(
-                      padding: EdgeInsets.all(20),
+                      padding: EdgeInsets.all(16),
                       child: LinearProgressIndicator(),
                     );
                   }
@@ -186,10 +145,7 @@ class HomeScreen extends StatelessWidget {
                   if (recent.isEmpty) {
                     return const Card(
                       child: StudyEmpty(
-                        title: 'Bắt đầu từ bài đầu tiên',
-                        message:
-                            'Kết quả luyện thi của bạn sẽ xuất hiện ở đây.',
-                        icon: Icons.insights_outlined,
+                        title: 'Chưa có lượt làm bài',
                       ),
                     );
                   }
@@ -197,17 +153,18 @@ class HomeScreen extends StatelessWidget {
                     children: recent
                         .map(
                           (a) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 8),
                             child: Card(
                               child: ListTile(
+                                dense: true,
                                 contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 6,
+                                  horizontal: 14,
+                                  vertical: 4,
                                 ),
                                 title: Text(
                                   a['test_name']?.toString() ??
                                       'Bài luyện TOEIC',
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w600,
@@ -216,11 +173,15 @@ class HomeScreen extends StatelessWidget {
                                 subtitle: Text(
                                   '${studyDate(a['end_time'])} · ${a['total_correct']}/${a['total_questions']} câu đúng',
                                 ),
-                                trailing: StudyTag(
-                                  a['toeic_estimated_total'] != null
-                                      ? "Ước tính ${a['toeic_estimated_total']}/990"
-                                      : '${studyInt(a['score'])}%',
-                                ),
+                                trailing: a['toeic_estimated_total'] != null
+                                    ? StudyTag(
+                                        '${a['toeic_estimated_total']}/990',
+                                      )
+                                    : const Icon(
+                                        Icons.chevron_right,
+                                        size: 18,
+                                        color: ToeicColors.muted,
+                                      ),
                                 onTap: () async {
                                   try {
                                     final result = await ApiClient().get(
@@ -245,7 +206,6 @@ class HomeScreen extends StatelessWidget {
                         .toList(),
                   );
                 }),
-                const SizedBox(height: 10),
               ],
             ),
           ),
@@ -254,80 +214,39 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _section(BuildContext context, String title, String label) => Row(
-    children: [
-      Expanded(
-        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-      ),
-      Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          letterSpacing: 0,
-          color: ToeicColors.muted,
-          fontWeight: FontWeight.w400,
-        ),
-      ),
-    ],
-  );
   Widget _skill(
     BuildContext context, {
     required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required Color background,
     required List<int> parts,
   }) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: background,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(icon, color: color),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleMedium),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: ToeicColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 10),
           Row(
             children: parts
                 .map(
                   (part) => Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 6),
+                      padding: EdgeInsets.only(
+                        right: part == parts.last ? 0 : 6,
+                      ),
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
-                          minimumSize: const Size(0, 44),
+                          minimumSize: const Size(0, 36),
                         ),
                         onPressed: () =>
                             Get.toNamed('/test', arguments: {'part': part}),
                         child: Text(
                           'Part $part',
-                          style: TextStyle(fontSize: 12, color: color),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: ToeicColors.ink,
+                          ),
                         ),
                       ),
                     ),

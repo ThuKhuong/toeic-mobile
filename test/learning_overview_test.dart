@@ -68,9 +68,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Đúng 30/40 lượt'), findsOneWidget);
-      expect(find.textContaining('Câu trả lời lần đầu: 10/20'), findsOneWidget);
-      expect(find.textContaining('20 lượt làm lại được tách'), findsOneWidget);
+      expect(find.text('3 bài'), findsOneWidget);
+      expect(find.text('30/40 câu'), findsOneWidget);
+      expect(find.textContaining('Đã làm đúng 10/20 câu'), findsOneWidget);
       final practice = find.widgetWithText(FilledButton, 'Chọn bài luyện');
       await tester.ensureVisible(practice);
       await tester.tap(practice);
@@ -120,7 +120,7 @@ void main() {
     await tester.tap(find.text('Thử lại'));
     await tester.pumpAndSettle();
     expect(calls, 2);
-    expect(find.textContaining('Đúng 30/40 lượt'), findsOneWidget);
+    expect(find.text('30/40 câu'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -181,10 +181,10 @@ void main() {
         },
       ];
       part['ai'] = {
-        'status': 'experimental_unvalidated',
+        'status': 'ready',
         'probability': .371,
         'as_of': '2026-11-20T09:00:00Z',
-        'validation_status': 'not_approved',
+        'ability_label': 'Cần ưu tiên cải thiện',
       };
       await tester.pumpWidget(
         MaterialApp(home: AiAssessmentPage(loadOverview: () async => data)),
@@ -198,16 +198,8 @@ void main() {
         find.descendant(of: history, matching: find.text('Lịch sử 2 lượt làm')),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('40.0% → 60.0%'), findsOneWidget);
-      expect(
-        find.textContaining('chưa chứng minh năng lực tăng hoặc giảm'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Ước lượng AI: thử nghiệm, chưa đủ kiểm định'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('37.1%'), findsNothing);
+      expect(find.textContaining('Lần trước → lần này:'), findsOneWidget);
+      expect(find.textContaining('Cần ưu tiên cải thiện'), findsWidgets);
       expect(find.textContaining('Lượt 20'), findsOneWidget);
       expect(find.textContaining('Lượt 21'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -236,14 +228,7 @@ void main() {
       await tester.scrollUntilVisible(card, 300);
       await tester.ensureVisible(card);
       expect(find.textContaining('40.0% → 60.0%'), findsNothing);
-      expect(find.textContaining('10 câu mới gần nhất'), findsNothing);
-      expect(
-        find.descendant(
-          of: card,
-          matching: find.textContaining('chưa đủ hai lượt làm khác nhau'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Xu hướng:'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

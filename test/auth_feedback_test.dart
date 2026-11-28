@@ -30,6 +30,9 @@ class FakeAuthApi implements ApiClient {
   @override
   Future<dynamic> post(String path, Map<String, dynamic> data) async {
     if (failure != null) throw failure!;
+    if (path == '/auth/forgot-password') {
+      return {'success': true, 'message': 'Đặt lại mật khẩu thành công'};
+    }
     return {
       'token': 'test-token',
       'user': {'user_id': 1, 'email': data['email']},
@@ -125,6 +128,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
       expect(controller.isLoading, false);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Forgot password dialog resets password and prefills login email',
+    (tester) async {
+      final api = FakeAuthApi();
+      final controller = await mount(tester, api);
+      Get.offNamed('/login');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quên mật khẩu?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('forgot-password-button')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('forgot-email-input')),
+        'learner@example.invalid',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('forgot-new-password-input')),
+        'newpass123',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('forgot-confirm-password-input')),
+        'newpass123',
+      );
+      await tester.tap(find.byKey(const ValueKey('forgot-submit-button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Đặt lại mật khẩu thành công! Vui lòng đăng nhập.'),
+        findsOneWidget,
+      );
+      expect(controller.loginEmailController.text, 'learner@example.invalid');
       expect(tester.takeException(), isNull);
     },
   );

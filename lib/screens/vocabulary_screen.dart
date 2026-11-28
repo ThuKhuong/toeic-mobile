@@ -61,30 +61,147 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const StudyHeading(
-                  title: 'Từ vựng của bạn',
-                  subtitle:
-                      'Thêm từ bạn muốn nhớ, sắp xếp theo chủ đề và ôn tập mỗi ngày.',
-                ),
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
+                Column(
                   children: [
-                    FilledButton.icon(
-                      onPressed: c.editing.value ? null : () => editWord(),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Thêm từ'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: ToeicColors.teal,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed: c.editing.value
+                                ? null
+                                : () => editWord(),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Thêm từ'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: ToeicColors.ink,
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed: () => Get.to(
+                              () => VocabularyTopicScreen(controller: c),
+                            ),
+                            icon: const Icon(
+                              Icons.folder_outlined,
+                              size: 17,
+                              color: ToeicColors.teal,
+                            ),
+                            label: const Text(
+                              'Chủ đề của tôi',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          Get.to(() => VocabularyTopicScreen(controller: c)),
-                      icon: const Icon(Icons.folder_outlined),
-                      label: const Text('Chủ đề của tôi'),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: ToeicColors.ink,
+                              disabledBackgroundColor: const Color(0xFFF8FAFC),
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed:
+                                c.isLoading ||
+                                    c.learningError.isNotEmpty ||
+                                    c.filteredVocabularies.isEmpty
+                                ? null
+                                : () async {
+                                    await Get.to(
+                                      () => VocabularyStudyScreen(
+                                        options: c.studyOptions,
+                                      ),
+                                    );
+                                    await c.loadProgress();
+                                  },
+                            icon: const Icon(
+                              Icons.style_outlined,
+                              size: 17,
+                              color: ToeicColors.teal,
+                            ),
+                            label: const Text(
+                              'Học flashcard',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: ToeicColors.ink,
+                              disabledBackgroundColor: const Color(0xFFF8FAFC),
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            onPressed:
+                                c.isLoading ||
+                                    c.learningError.isNotEmpty ||
+                                    c.filteredVocabularies.isEmpty
+                                ? null
+                                : () async {
+                                    await Get.toNamed(
+                                      '/vocab-quiz',
+                                      arguments: c.studyOptions,
+                                    );
+                                    await c.loadProgress();
+                                  },
+                            icon: const Icon(
+                              Icons.quiz_outlined,
+                              size: 17,
+                              color: ToeicColors.teal,
+                            ),
+                            label: const Text(
+                              'Làm quiz',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 if (c.libraryError.isNotEmpty)
                   Card(
                     child: ListTile(
@@ -108,33 +225,42 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 else
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             c.getCategoryDisplayName(c.selectedCategory),
-                            style: Theme.of(context).textTheme.titleMedium,
+                            style: Theme.of(context).textTheme.titleSmall,
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                           Text(
                             'Đã học ${c.learnedCount}/${c.categoryWords.length} từ · Đã nhớ ${c.knownCount} từ',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: ToeicColors.muted,
+                            ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           LinearProgressIndicator(
+                            minHeight: 4,
                             value: c.categoryWords.isEmpty
                                 ? 0
                                 : c.learnedCount / c.categoryWords.length,
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                           Text(
                             '${c.savedCount} từ đã đánh dấu · ${c.reviewCount} từ cần ôn',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: ToeicColors.muted,
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -153,53 +279,13 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    FilledButton.icon(
-                      onPressed:
-                          c.isLoading ||
-                              c.learningError.isNotEmpty ||
-                              c.filteredVocabularies.isEmpty
-                          ? null
-                          : () async {
-                              await Get.to(
-                                () => VocabularyStudyScreen(
-                                  options: c.studyOptions,
-                                ),
-                              );
-                              await c.loadProgress();
-                            },
-                      icon: const Icon(Icons.style_outlined),
-                      label: const Text('Học flashcard'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed:
-                          c.isLoading ||
-                              c.learningError.isNotEmpty ||
-                              c.filteredVocabularies.isEmpty
-                          ? null
-                          : () async {
-                              await Get.toNamed(
-                                '/vocab-quiz',
-                                arguments: c.studyOptions,
-                              );
-                              await c.loadProgress();
-                            },
-                      icon: const Icon(Icons.quiz_outlined),
-                      label: const Text('Làm quiz'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
                 TextField(
                   onChanged: (v) =>
                       setState(() => query = v.trim().toLowerCase()),
                   decoration: const InputDecoration(
                     hintText: 'Tìm từ hoặc nghĩa tiếng Việt',
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: Icon(Icons.search, size: 18),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -273,12 +359,19 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                                   ),
                                   IconButton.filledTonal(
                                     tooltip: 'Nghe phát âm',
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: const Color(0xFFE0F7F3),
+                                      foregroundColor: ToeicColors.teal,
+                                    ),
                                     onPressed: c.isPlaying
                                         ? null
                                         : () => c.playPronunciation(
                                             '${w['word']}',
                                           ),
-                                    icon: const Icon(Icons.volume_up_outlined),
+                                    icon: const Icon(
+                                      Icons.volume_up_outlined,
+                                      color: ToeicColors.teal,
+                                    ),
                                   ),
                                   PopupMenuButton<String>(
                                     tooltip: 'Tùy chọn từ',

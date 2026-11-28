@@ -148,14 +148,25 @@ class _ResultPageState extends State<ResultPage> {
                 children: [
                   IconButton.filled(
                     tooltip: playing ? 'Tạm dừng' : 'Nghe lại',
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFE0F7F3),
+                      foregroundColor: ToeicColors.teal,
+                      side: const BorderSide(color: Color(0xFFA7E8DC)),
+                    ),
                     onPressed: _loadingAudio ? null : () => _play(url, answer),
                     icon: _loadingAudio && active
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: ToeicColors.teal,
+                            ),
                           )
-                        : Icon(playing ? Icons.pause : Icons.play_arrow),
+                        : Icon(
+                            playing ? Icons.pause : Icons.play_arrow,
+                            color: ToeicColors.teal,
+                          ),
                   ),
                   const SizedBox(width: 12),
                   const Text('Nghe lại bài nghe'),
@@ -185,9 +196,6 @@ class _ResultPageState extends State<ResultPage> {
       );
   @override
   Widget build(BuildContext context) {
-    final percent = widget.total == 0
-        ? 0
-        : (widget.correct * 100 / widget.total).round();
     final toeic = Map<String, dynamic>.from(
       widget.grading?['toeic'] as Map? ?? {},
     );
@@ -218,6 +226,11 @@ class _ResultPageState extends State<ResultPage> {
       }
       return true;
     }).toList();
+    final noticeText =
+        widget.notice ??
+        (estimatedScore != null
+            ? 'Điểm TOEIC ước tính để luyện tập, không phải điểm chính thức ETS.'
+            : null);
     return Scaffold(
       appBar: AppBar(title: Text('Kết quả: ${widget.title}')),
       body: SingleChildScrollView(
@@ -228,131 +241,119 @@ class _ResultPageState extends State<ResultPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const StudyHeading(
-                title: 'Mỗi lần luyện,\nmột bước tiến.',
-                subtitle: 'Nhìn lại đáp án để hiểu sâu hơn, nhớ lâu hơn.',
-              ),
-              const SizedBox(height: 24),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: ToeicColors.ink,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      width: 156,
-                      height: 156,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox.expand(
-                            child: CircularProgressIndicator(
-                              value: estimatedScore != null
-                                  ? studyInt(estimatedScore) / estimatedMax
-                                  : percent / 100,
-                              strokeWidth: 8,
-                              backgroundColor: const Color(0xFF315064),
-                              color: const Color(0xFFADEAD6),
-                              strokeCap: StrokeCap.round,
-                            ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (estimatedScore != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
                           ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
+                          decoration: BoxDecoration(
+                            color: ToeicColors.mint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Wrap(
+                            spacing: 24,
+                            runSpacing: 12,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                estimatedScore != null
-                                    ? '$estimatedScore/$estimatedMax'
-                                    : '$percent%',
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'TOEIC ước tính',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: ToeicColors.teal,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$estimatedScore/$estimatedMax',
+                                    style: const TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w800,
+                                      color: ToeicColors.ink,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                estimatedScore != null
-                                    ? 'TOEIC ước tính'
-                                    : 'Tỷ lệ đúng',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
+                              if (listeningScore != null)
+                                _summary(
+                                  '$listeningScore/495',
+                                  'Listening ước tính',
                                 ),
-                              ),
+                              if (readingScore != null)
+                                _summary(
+                                  '$readingScore/495',
+                                  'Reading ước tính',
+                                ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    if (estimatedScore != null) ...[
-                      const SizedBox(height: 20),
-                      Wrap(
-                        spacing: 24,
-                        runSpacing: 16,
-                        children: [
-                          if (listeningScore != null)
-                            _summary(
-                              '$listeningScore/495',
-                              'Listening ước tính',
-                            ),
-                          if (readingScore != null)
-                            _summary('$readingScore/495', 'Reading ước tính'),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Expanded(
-                          child: _summary(
-                            '${widget.correct}/${widget.total}',
-                            'Câu trả lời đúng',
-                          ),
                         ),
-                        Container(width: 1, height: 36, color: Colors.white24),
-                        Expanded(
-                          child: _summary(
-                            '${widget.minutes} phút',
-                            'Thời gian làm bài',
+                        const SizedBox(height: 14),
+                      ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _statBox(
+                              '${widget.correct}/${widget.total}',
+                              'Câu trả lời đúng',
+                              color: ToeicColors.teal,
+                            ),
                           ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _statBox(
+                              '${widget.minutes} phút',
+                              'Thời gian làm bài',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          StudyTag(
+                            'Đúng: ${widget.correct}',
+                            color: ToeicColors.teal,
+                            background: ToeicColors.mint,
+                          ),
+                          StudyTag(
+                            'Sai: $incorrect',
+                            color: ToeicColors.coral,
+                            background: ToeicColors.peach,
+                          ),
+                          StudyTag('Bỏ trống: $blank'),
+                        ],
+                      ),
+                      if (noticeText != null && noticeText.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          noticeText,
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
-                    ),
-                  ],
+                      if (widget.actions.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: widget.actions,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                widget.notice ??
-                    (estimatedScore != null
-                        ? 'Điểm TOEIC ước tính để luyện tập, không phải điểm chính thức ETS.'
-                        : 'Bài luyện chưa đủ cấu trúc để ước tính điểm TOEIC. Kết quả hiển thị theo số câu đúng.'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              if (widget.actions.isNotEmpty) ...[
-                Wrap(spacing: 12, runSpacing: 12, children: widget.actions),
-                const SizedBox(height: 16),
-              ],
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  StudyTag(
-                    'Đúng: ${widget.correct}',
-                    color: ToeicColors.teal,
-                    background: ToeicColors.mint,
-                  ),
-                  StudyTag(
-                    'Sai: $incorrect',
-                    color: ToeicColors.coral,
-                    background: ToeicColors.peach,
-                  ),
-                  StudyTag('Bỏ trống: $blank'),
-                ],
               ),
               if (partResults.isNotEmpty) ...[
                 const SizedBox(height: 24),
@@ -394,7 +395,7 @@ class _ResultPageState extends State<ResultPage> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Sai: ${part['incorrect']} · Bỏ trống: ${part['unanswered']} · Tỷ lệ đúng: ${part['score']}%',
+                            'Sai: ${part['incorrect']} · Bỏ trống: ${part['unanswered']}',
                             style: const TextStyle(
                               color: ToeicColors.muted,
                               fontSize: 12,
@@ -603,22 +604,49 @@ class _ResultPageState extends State<ResultPage> {
   }
 
   Widget _summary(String value, String label) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      Text(
+        label,
+        style: const TextStyle(color: ToeicColors.muted, fontSize: 12),
+      ),
+      const SizedBox(height: 2),
       Text(
         value,
         style: const TextStyle(
-          fontSize: 22,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: ToeicColors.ink,
         ),
       ),
-      const SizedBox(height: 4),
-      Text(
-        label,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.white70, fontSize: 12),
-      ),
     ],
+  );
+
+  Widget _statBox(String value, String label, {Color? color}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF7F8FA),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: ToeicColors.line),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: color ?? ToeicColors.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: ToeicColors.muted),
+        ),
+      ],
+    ),
   );
   Widget _question(
     BuildContext context,
@@ -674,7 +702,7 @@ class _ResultPageState extends State<ResultPage> {
                   in studyShowsQuestionImage(answer) ? images : <String>{})
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
-                  child: StudyNetworkImage(url: image),
+                  child: ZoomableStudyImage(url: image, maxHeight: 200),
                 ),
             ],
             Text(

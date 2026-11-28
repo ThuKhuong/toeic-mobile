@@ -33,8 +33,19 @@ class AuthController extends GetxController {
   final obscureRegisterPassword = true.obs;
   final obscureRegisterConfirmPassword = true.obs;
 
+  // Forgot password form controllers
+  final forgotPasswordFormKey = GlobalKey<FormState>();
+  final forgotEmailController = TextEditingController();
+  final forgotNewPasswordController = TextEditingController();
+  final forgotConfirmPasswordController = TextEditingController();
+  final obscureForgotNewPassword = true.obs;
+  final obscureForgotConfirmPassword = true.obs;
+  final forgotPasswordMessage = ''.obs;
+  final _isResettingPassword = false.obs;
+
   // Getters
   bool get isLoading => _isLoading.value;
+  bool get isResettingPassword => _isResettingPassword.value;
   Map<String, dynamic>? get user => _user.value;
   bool get isLoggedIn => _isLoggedIn.value;
 
@@ -204,6 +215,54 @@ class AuthController extends GetxController {
     }
   }
 
+  void prepareForgotPasswordForm() {
+    forgotPasswordMessage.value = '';
+    forgotEmailController.text = loginEmailController.text.trim();
+    forgotNewPasswordController.clear();
+    forgotConfirmPasswordController.clear();
+    obscureForgotNewPassword.value = true;
+    obscureForgotConfirmPassword.value = true;
+  }
+
+  Future<bool> resetPassword(String email, String newPassword) async {
+    forgotPasswordMessage.value = '';
+    if (_isResettingPassword.value) return false;
+    _isResettingPassword.value = true;
+    try {
+      final response = await _apiClient.post('/auth/forgot-password', {
+        'email': email.trim(),
+        'newPassword': newPassword,
+      });
+      if (response is! Map || response['success'] != true) {
+        throw const ApiException(
+          'Không thể đặt lại mật khẩu lúc này.',
+          statusCode: 502,
+        );
+      }
+      loginEmailController.text = email.trim();
+      loginPasswordController.clear();
+      loginMessage.value = 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập.';
+      loginMessageIsSuccess.value = true;
+      forgotNewPasswordController.clear();
+      forgotConfirmPasswordController.clear();
+      return true;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        forgotPasswordMessage.value = 'Email chưa được đăng ký trong hệ thống.';
+      } else if (e.statusCode == 400) {
+        forgotPasswordMessage.value = e.message;
+      } else {
+        forgotPasswordMessage.value = _authError(e);
+      }
+      return false;
+    } catch (e) {
+      forgotPasswordMessage.value = _authError(e);
+      return false;
+    } finally {
+      _isResettingPassword.value = false;
+    }
+  }
+
   @override
   void onClose() {
     loginEmailController.dispose();
@@ -212,6 +271,9 @@ class AuthController extends GetxController {
     registerEmailController.dispose();
     registerPasswordController.dispose();
     registerConfirmPasswordController.dispose();
+    forgotEmailController.dispose();
+    forgotNewPasswordController.dispose();
+    forgotConfirmPasswordController.dispose();
     super.onClose();
   }
 }

@@ -147,11 +147,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const StudyHeading(
-              title: 'Chọn bài luyện tập',
-              subtitle: 'Chọn một Part để tập trung hoặc làm đề tổng hợp.',
-            ),
-            const SizedBox(height: 22),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -162,7 +157,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 ],
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -175,25 +170,24 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 ),
                 Text(
                   '${c.tests.length} đề',
-                  style: const TextStyle(color: ToeicColors.muted),
+                  style: const TextStyle(color: ToeicColors.muted, fontSize: 12),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             if (c.tests.isEmpty)
               StudyEmpty(
                 title: 'Chưa có đề phù hợp',
-                message: 'Thử chọn Part khác hoặc quay lại khi có đề mới.',
                 onRetry: () => c.loadTests(part: c.selectedPart),
               ),
             StudyAdaptiveGrid(
               children: c.tests
                   .map(
                     (test) => Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.only(bottom: 10),
                       child: Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -215,27 +209,28 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                     ),
                                 ],
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               Text(
                                 test['test_name']?.toString() ?? 'Đề TOEIC',
-                                style: Theme.of(context).textTheme.titleLarge,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                               if ((test['description']?.toString() ?? '')
                                   .isNotEmpty) ...[
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 4),
                                 Text(
                                   test['description'].toString(),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: ToeicColors.muted,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 12),
                               Wrap(
-                                spacing: 18,
-                                runSpacing: 8,
+                                spacing: 14,
+                                runSpacing: 6,
                                 children: [
                                   _meta(
                                     Icons.quiz_outlined,
@@ -247,16 +242,15 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 12),
                               SizedBox(
                                 width: double.infinity,
-                                child: FilledButton.icon(
+                                child: FilledButton(
                                   onPressed:
                                       studyInt(test['total_questions']) == 0
                                       ? null
                                       : () => c.startTest(test),
-                                  icon: const Icon(Icons.play_arrow_rounded),
-                                  label: const Text('Bắt đầu làm bài'),
+                                  child: const Text('Bắt đầu làm bài'),
                                 ),
                               ),
                             ],
@@ -343,80 +337,75 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 8),
             Text(
-              'Đã trả lời ${c.answeredCount} câu',
+              'Đã trả lời ${c.answeredCount}/${c.questions.length} câu',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            Text(
-              c.syncMessage.value,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (c.eventSyncMessage.value.isNotEmpty)
-              Text(
-                c.eventSyncMessage.value,
-                style: Theme.of(context).textTheme.bodySmall,
+            // Chỉ hiển thị cảnh báo khi lưu tiến độ thất bại; trạng thái
+            // đồng bộ thành công / sự kiện học tập chạy ngầm, không hiện ra.
+            if (c.syncMessage.value.startsWith('Chưa đồng bộ') ||
+                c.syncMessage.value.startsWith('Tài khoản'))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  c.syncMessage.value,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFFB45309),
+                  ),
+                ),
               ),
             const SizedBox(height: 22),
             if (audio != null && audio.toString().isNotEmpty) ...[
               Card(
                 color: ToeicColors.mint,
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          IconButton.filled(
-                            onPressed: () => c.playAudio(audio.toString()),
-                            icon: Icon(
-                              c.isPlayingAudio && c.currentAudioUrl == audio
-                                  ? Icons.pause
-                                  : Icons.play_arrow,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Bài nghe',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                Text(
-                                  'Nghe và chọn đáp án phù hợp',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: ToeicColors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFE0F7F3),
+                          foregroundColor: ToeicColors.teal,
+                          side: const BorderSide(color: Color(0xFFA7E8DC)),
+                        ),
+                        onPressed: () => c.playAudio(audio.toString()),
+                        icon: Icon(
+                          c.isPlayingAudio && c.currentAudioUrl == audio
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                          size: 18,
+                          color: ToeicColors.teal,
+                        ),
                       ),
-                      Slider(
-                        value: c.audioPosition.inMilliseconds.toDouble().clamp(
-                          0,
-                          c.audioDuration.inMilliseconds.toDouble().clamp(
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Bài nghe',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: c.audioPosition.inMilliseconds.toDouble().clamp(
+                            0,
+                            c.audioDuration.inMilliseconds.toDouble().clamp(
+                              1,
+                              double.infinity,
+                            ),
+                          ),
+                          max: c.audioDuration.inMilliseconds.toDouble().clamp(
                             1,
                             double.infinity,
                           ),
+                          onChanged: c.audioDuration.inMilliseconds > 0
+                              ? (value) => c.seekAudio(
+                                  Duration(milliseconds: value.toInt()),
+                                )
+                              : null,
                         ),
-                        max: c.audioDuration.inMilliseconds.toDouble().clamp(
-                          1,
-                          double.infinity,
-                        ),
-                        onChanged: c.audioDuration.inMilliseconds > 0
-                            ? (value) => c.seekAudio(
-                                Duration(milliseconds: value.toInt()),
-                              )
-                            : null,
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
             ],
             for (final index in indices)
               ..._questionWidgets(
@@ -593,10 +582,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   );
   Widget _image(dynamic path) => Padding(
     padding: const EdgeInsets.only(bottom: 18),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: StudyNetworkImage(url: _media(path)),
-    ),
+    child: ZoomableStudyImage(url: _media(path), maxHeight: 280),
   );
   void _questionSheet() => showModalBottomSheet(
     context: context,

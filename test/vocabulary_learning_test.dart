@@ -68,6 +68,22 @@ class LearningApi implements ApiClient {
           )
           .toList();
     }
+    if (path.endsWith('/dictionary')) {
+      return {
+        'success': true,
+        'data': [
+          {
+            'vocab_id': 101,
+            'word': 'negotiate',
+            'meaning_vi': 'đàm phán, thương lượng',
+            'pronunciation': '/nɪˈɡoʊʃieɪt/',
+            'part_of_speech': 'verb',
+            'topic_name': 'Business',
+            'example_sentence': 'We need to negotiate better terms.',
+          },
+        ],
+      };
+    }
     return {'success': true, 'data': words};
   }
 
@@ -355,6 +371,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Thêm từ'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Tạo từ mới'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Lưu từ'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lưu từ'));
@@ -434,6 +452,8 @@ void main() {
       );
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Tạo từ mới'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(0), 'meeting');
       await tester.enterText(find.byType(TextFormField).at(1), 'cuộc họp');
       FocusManager.instance.primaryFocus?.unfocus();
@@ -512,6 +532,35 @@ void main() {
       expect(Get.currentRoute, '/vocabulary');
       expect(find.text('Học flashcard'), findsOneWidget);
       expect(Get.find<VocabularyController>().reviewCount, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Learner can search system TOEIC dictionary and add a word to their notebook',
+    (tester) async {
+      final api = LearningApi()..words.clear();
+      final c = Get.put(
+        VocabularyController(apiClient: api, enableAudio: false),
+      );
+      await c.loadVocabularies();
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: toeicTheme(),
+          home: VocabularyWordEditorScreen(controller: c),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Tìm trong cơ sở dữ liệu'), findsOneWidget);
+      expect(find.text('Tạo từ mới'), findsOneWidget);
+      await tester.tap(find.text('Tìm trong cơ sở dữ liệu'));
+      await tester.pumpAndSettle();
+      expect(find.text('negotiate'), findsOneWidget);
+      expect(find.text('đàm phán, thương lượng'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Thêm'));
+      await tester.pumpAndSettle();
+      expect(c.vocabularies.single['word'], 'negotiate');
+      expect(find.text('Đã có trong sổ'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

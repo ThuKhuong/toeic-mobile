@@ -23,47 +23,121 @@ class VocabQuizResultsScreen extends StatelessWidget {
       notice:
           'Đã lưu tiến độ từ vựng. Các từ sai hoặc bỏ trống được đưa vào mục “Cần ôn”.',
       actions: [
-        Obx(
-          () => controller.error.isEmpty
-              ? const SizedBox.shrink()
-              : Text(controller.error.value),
-        ),
-        if (wrongIds.isNotEmpty) ...[
-          FilledButton.icon(
-            onPressed: () async {
-              await Get.to(
-                () => VocabularyStudyScreen(
-                  title: 'Ôn từ sai và bỏ trống',
-                  options: {'scope': 'all', 'vocab_ids': wrongIds},
-                ),
-              );
-              if (Get.isRegistered<VocabularyController>()) {
-                await Get.find<VocabularyController>().loadProgress();
-              }
-            },
-            icon: const Icon(Icons.style_outlined),
-            label: const Text('Ôn từ sai và bỏ trống'),
-          ),
-          Obx(
-            () => OutlinedButton(
-              onPressed: controller.isLoading
-                  ? null
-                  : () async {
-                      final started = await controller.startQuizWithOptions({
-                        'scope': 'all',
-                        'vocab_ids': wrongIds,
-                      });
-                      if (started) Get.back();
-                    },
-              child: Text(
-                controller.isLoading ? 'Đang tạo quiz…' : 'Quiz lại các từ này',
+        SizedBox(
+          width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Obx(
+                () => controller.error.isEmpty
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          controller.error.value,
+                          style: const TextStyle(color: Color(0xFFB91C1C)),
+                        ),
+                      ),
               ),
-            ),
+              Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: wrongIds.isEmpty
+                            ? null
+                            : () async {
+                          await Get.to(
+                            () => VocabularyStudyScreen(
+                              title: 'Ôn từ sai và bỏ trống',
+                              options: {'scope': 'all', 'vocab_ids': wrongIds},
+                            ),
+                          );
+                          if (Get.isRegistered<VocabularyController>()) {
+                            await Get.find<VocabularyController>()
+                                .loadProgress();
+                          }
+                        },
+                        icon: const Icon(Icons.style_outlined, size: 20),
+                        label: const Text(
+                          'Ôn từ sai và bỏ trống',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Obx(
+                        () => OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            side: const BorderSide(color: Color(0xFF0F766E)),
+                            foregroundColor: const Color(0xFF0F766E),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: controller.isLoading || wrongIds.isEmpty
+                              ? null
+                              : () async {
+                                  final started = await controller
+                                      .startQuizWithOptions({
+                                        'scope': 'all',
+                                        'vocab_ids': wrongIds,
+                                      });
+                                  if (started) Get.back();
+                                },
+                          icon: const Icon(Icons.refresh, size: 20),
+                          label: Text(
+                            controller.isLoading
+                                ? 'Đang tạo quiz…'
+                                : 'Quiz lại các từ này',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 8),
+              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              InkWell(
+                onTap: () => Get.offAllNamed('/vocabulary'),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.local_library_outlined,
+                        size: 22,
+                        color: Color(0xFF0F766E),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Về thư viện',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F766E),
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: Color(0xFF0F766E)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-        TextButton(
-          onPressed: () => Get.offAllNamed('/vocabulary'),
-          child: const Text('Về thư viện'),
         ),
       ],
       answers: details
